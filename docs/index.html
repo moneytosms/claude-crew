@@ -7,238 +7,173 @@
 <meta name="description" content="Clone it, run the install script, answer five questions, start building. Spawn isolated Claude Code workers into git worktrees when you need more than one pair of hands.">
 <style>
   :root{
-    --bg:#0a0b0d;
-    --bg-raised:#111318;
-    --frame:#1e2128;
-    --frame-glow:#3ddc84;
-    --text:#e6e8eb;
-    --text-dim:#8b909c;
-    --accent:#3ddc84;
-    --accent-dim:#2a9d5f;
-    --purple:#9d7cf5;
-    --amber:#f5b642;
+    --bg:#0d0d0d;
+    --panel:#141414;
+    --line:#3a3a3a;
+    --text:#f0f0ea;
+    --text-dim:#8a8a82;
+    --amber:#ffb500;
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   *{box-sizing:border-box;margin:0;padding:0;}
-  html{scroll-behavior:smooth;}
   body{
     background:var(--bg);
     color:var(--text);
-    font-family:var(--sans);
-    line-height:1.6;
-    overflow-x:hidden;
+    font-family:var(--mono);
+    line-height:1.55;
   }
-  a{color:var(--accent);text-decoration:none;}
+  a{color:var(--amber);text-decoration:none;}
   a:hover{text-decoration:underline;}
-  code, .mono{font-family:var(--mono);}
 
-  /* background grid */
-  .grid-bg{
-    position:fixed;inset:0;z-index:-1;
-    background-image:
-      linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px);
-    background-size:42px 42px;
-    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
+  .wrap{max-width:960px;margin:0 auto;padding:0 20px;}
+
+  /* hazard stripe rule */
+  .stripe{
+    height:8px;
+    background:repeating-linear-gradient(135deg, var(--amber) 0 14px, #1a1a1a 14px 28px);
   }
 
-  .wrap{max-width:1040px;margin:0 auto;padding:0 24px;}
-
-  /* nav */
-  nav{
-    position:sticky;top:0;z-index:10;
-    backdrop-filter:blur(10px);
-    background:rgba(10,11,13,0.75);
-    border-bottom:1px solid var(--frame);
-  }
-  nav .wrap{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;}
-  .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:1.05rem;}
-  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);}
-  nav ul{list-style:none;display:flex;gap:24px;font-size:.9rem;}
-  nav ul a{color:var(--text-dim);}
-  nav ul a:hover{color:var(--text);text-decoration:none;}
+  nav{border-bottom:2px solid var(--line);}
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;}
+  .brand{font-weight:700;font-size:1.05rem;letter-spacing:.02em;}
+  .brand .tag{color:var(--amber);}
+  nav ul{list-style:none;display:flex;gap:28px;font-size:.82rem;}
+  nav ul a{color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;}
+  nav ul a:hover{color:var(--text);}
   .gh-btn{
-    border:1px solid var(--frame);border-radius:6px;padding:6px 14px;
-    color:var(--text)!important;font-size:.85rem;
+    border:2px solid var(--text);color:var(--text)!important;
+    padding:7px 16px;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;font-weight:700;
   }
-  .gh-btn:hover{border-color:var(--accent);text-decoration:none;}
+  .gh-btn:hover{background:var(--text);color:var(--bg)!important;text-decoration:none;}
 
-  /* hero */
-  header.hero{padding:96px 0 64px;text-align:center;position:relative;}
+  header.hero{padding:80px 0 56px;border-bottom:2px solid var(--line);}
   .kicker{
-    display:inline-flex;align-items:center;gap:8px;
-    font-family:var(--mono);font-size:.78rem;color:var(--accent);
-    border:1px solid var(--accent-dim);border-radius:999px;
-    padding:5px 14px;margin-bottom:28px;background:rgba(61,220,132,0.06);
+    display:inline-block;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--bg);background:var(--amber);padding:4px 10px;font-weight:700;margin-bottom:24px;
   }
-  .kicker::before{content:"●";animation:pulse 2s ease-in-out infinite;}
-  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.3;}}
   h1{
-    font-size:clamp(2.3rem, 6vw, 4.2rem);
-    font-weight:800;letter-spacing:-.03em;line-height:1.05;
-    margin-bottom:22px;
+    font-size:clamp(2rem, 5.5vw, 3.6rem);
+    font-weight:800;letter-spacing:-.01em;line-height:1.08;
+    margin-bottom:20px;text-transform:uppercase;
   }
-  h1 .accent{color:var(--accent);}
+  h1 .amber{color:var(--amber);}
   .subtitle{
-    font-size:clamp(1rem,2vw,1.25rem);color:var(--text-dim);
-    max-width:640px;margin:0 auto 40px;
+    font-size:clamp(.95rem,1.6vw,1.1rem);color:var(--text-dim);
+    max-width:600px;margin-bottom:36px;
   }
-  .cta-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-bottom:56px;}
+  .cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:48px;}
   .btn{
-    font-family:var(--sans);font-weight:600;font-size:.95rem;
-    padding:12px 24px;border-radius:8px;cursor:pointer;border:1px solid transparent;
-    transition:transform .15s ease, box-shadow .15s ease;
-    display:inline-flex;align-items:center;gap:8px;
+    font-family:var(--mono);font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;
+    padding:13px 22px;cursor:pointer;border:2px solid var(--text);
   }
-  .btn:hover{transform:translateY(-2px);text-decoration:none;}
-  .btn-primary{background:var(--accent);color:#04140a;box-shadow:0 0 0 rgba(61,220,132,0);}
-  .btn-primary:hover{box-shadow:0 6px 24px rgba(61,220,132,.35);}
-  .btn-ghost{background:transparent;color:var(--text);border-color:var(--frame);}
-  .btn-ghost:hover{border-color:var(--text-dim);}
+  .btn-primary{background:var(--amber);color:var(--bg);border-color:var(--amber);}
+  .btn-primary:hover{background:var(--text);border-color:var(--text);}
+  .btn-ghost{background:transparent;color:var(--text);}
+  .btn-ghost:hover{background:var(--text);color:var(--bg);}
 
-  /* terminal */
   .terminal{
-    max-width:700px;margin:0 auto;text-align:left;
-    background:var(--bg-raised);border:1px solid var(--frame);
-    border-radius:10px;overflow:hidden;
-    box-shadow:0 20px 60px -20px rgba(0,0,0,.6);
+    max-width:640px;
+    background:var(--panel);border:2px solid var(--line);
   }
   .terminal-bar{
-    display:flex;align-items:center;gap:6px;
-    padding:10px 14px;border-bottom:1px solid var(--frame);
+    display:flex;align-items:center;
+    padding:9px 14px;border-bottom:2px solid var(--line);
+    font-size:.75rem;color:var(--text-dim);
+    text-transform:uppercase;letter-spacing:.05em;
   }
-  .terminal-bar span{width:11px;height:11px;border-radius:50%;}
-  .terminal-bar span:nth-child(1){background:#ff5f56;}
-  .terminal-bar span:nth-child(2){background:#ffbd2e;}
-  .terminal-bar span:nth-child(3){background:#27c93f;}
-  .terminal-bar .path{margin-left:10px;color:var(--text-dim);font-family:var(--mono);font-size:.78rem;}
-  .terminal-body{padding:18px 20px;font-family:var(--mono);font-size:.86rem;min-height:150px;}
-  .terminal-body .line{white-space:pre;color:var(--text);}
-  .terminal-body .prompt{color:var(--accent);}
+  .terminal-body{
+    padding:18px 20px;font-size:.85rem;min-height:150px;
+  }
+  .terminal-body .line{color:var(--text);white-space:pre-wrap;word-break:break-all;margin-bottom:2px;}
+  .terminal-body .prompt{color:var(--amber);}
   .terminal-body .comment{color:var(--text-dim);}
-  .caret{display:inline-block;width:7px;height:1.1em;background:var(--accent);vertical-align:text-bottom;animation:blink 1s step-end infinite;}
-  @keyframes blink{50%{opacity:0;}}
+  .caret{display:inline-block;width:8px;height:1em;background:var(--amber);vertical-align:text-bottom;}
 
-  /* sections */
-  section{padding:72px 0;}
-  .section-head{text-align:center;margin-bottom:48px;}
+  section{padding:64px 0;border-bottom:2px solid var(--line);}
+  .section-head{margin-bottom:36px;}
   .section-head .eyebrow{
-    font-family:var(--mono);font-size:.8rem;color:var(--purple);
-    text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;
+    font-size:.75rem;color:var(--amber);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;font-weight:700;
   }
-  .section-head h2{font-size:clamp(1.6rem,3.5vw,2.4rem);font-weight:800;letter-spacing:-.02em;}
-  .section-head p{color:var(--text-dim);max-width:560px;margin:12px auto 0;}
+  .section-head h2{font-size:clamp(1.4rem,3vw,2rem);font-weight:800;text-transform:uppercase;letter-spacing:-.01em;}
+  .section-head p{color:var(--text-dim);max-width:560px;margin-top:10px;font-size:.9rem;}
 
-  /* hyperframe cards */
   .hyperframes{
     display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
-    gap:16px;
+    gap:2px;background:var(--line);border:2px solid var(--line);
   }
   .hframe{
-    position:relative;background:var(--bg-raised);
-    border:1px solid var(--frame);border-radius:12px;
-    padding:24px;overflow:hidden;
-    transition:border-color .2s ease, transform .2s ease;
+    background:var(--panel);padding:22px;
   }
-  .hframe::before{
-    content:"";position:absolute;inset:0;border-radius:12px;padding:1px;
-    background:linear-gradient(135deg, var(--glow, var(--accent)), transparent 40%);
-    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite:xor;mask-composite:exclude;
-    opacity:0;transition:opacity .25s ease;
+  .hframe .num{
+    font-size:.75rem;color:var(--amber);font-weight:700;display:block;margin-bottom:12px;
   }
-  .hframe:hover{transform:translateY(-3px);border-color:transparent;}
-  .hframe:hover::before{opacity:1;}
-  .hframe .icon{font-size:1.5rem;margin-bottom:14px;display:block;}
-  .hframe h3{font-size:1.05rem;font-weight:700;margin-bottom:8px;}
-  .hframe p{color:var(--text-dim);font-size:.9rem;}
-  .hframe .tag{
-    display:inline-block;margin-top:12px;font-family:var(--mono);font-size:.72rem;
-    color:var(--accent);background:rgba(61,220,132,0.08);
-    border:1px solid var(--accent-dim);border-radius:5px;padding:2px 8px;
-  }
+  .hframe h3{font-size:1rem;font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:.02em;}
+  .hframe p{color:var(--text-dim);font-size:.85rem;}
+  .hframe code{color:var(--text);background:#1e1e1e;padding:1px 4px;}
 
-  /* flow diagram */
   .flow{
-    display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
-    gap:0;margin-top:8px;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:2px;
+    background:var(--line);border:2px solid var(--line);
   }
-  .flow-step{
-    background:var(--bg-raised);border:1px solid var(--frame);border-radius:10px;
-    padding:16px 20px;font-family:var(--mono);font-size:.85rem;text-align:center;
-    min-width:130px;
-  }
-  .flow-step .n{color:var(--accent);font-weight:700;display:block;margin-bottom:4px;}
-  .flow-arrow{color:var(--text-dim);padding:0 14px;font-size:1.2rem;}
+  .flow-step{background:var(--panel);padding:18px;font-size:.82rem;}
+  .flow-step .n{color:var(--amber);font-weight:700;display:block;margin-bottom:6px;}
 
-  /* table */
-  .stack-table{width:100%;border-collapse:collapse;font-size:.9rem;}
+  .stack-table{width:100%;border-collapse:collapse;font-size:.85rem;}
   .stack-table th, .stack-table td{
-    text-align:left;padding:12px 14px;border-bottom:1px solid var(--frame);
+    text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);
   }
-  .stack-table th{color:var(--text-dim);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;}
-  .stack-table td:first-child{font-family:var(--mono);color:var(--accent);white-space:nowrap;}
+  .stack-table th{color:var(--text-dim);font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:2px solid var(--line);}
+  .stack-table td:first-child{color:var(--amber);white-space:nowrap;}
 
-  /* code block */
   .code-block{
-    background:var(--bg-raised);border:1px solid var(--frame);border-radius:10px;
-    padding:18px 20px;font-family:var(--mono);font-size:.85rem;overflow-x:auto;
-    position:relative;
+    background:var(--panel);border:2px solid var(--line);
+    padding:18px 20px;font-size:.85rem;overflow-x:auto;position:relative;
   }
   .code-block .copy{
-    position:absolute;top:10px;right:10px;background:var(--frame);color:var(--text-dim);
-    border:none;border-radius:6px;padding:5px 10px;font-size:.72rem;cursor:pointer;
-    font-family:var(--sans);
+    position:absolute;top:10px;right:10px;background:transparent;color:var(--text-dim);
+    border:1px solid var(--line);padding:5px 10px;font-size:.7rem;cursor:pointer;
+    font-family:var(--mono);text-transform:uppercase;letter-spacing:.04em;
   }
-  .code-block .copy:hover{background:#2a2e38;color:var(--text);}
+  .code-block .copy:hover{border-color:var(--amber);color:var(--amber);}
   .code-block .comment{color:var(--text-dim);}
-  .code-block .cmd{color:var(--accent);}
+  .code-block .cmd{color:var(--amber);}
+  .code-block div{white-space:pre-wrap;word-break:break-all;}
 
-  footer{
-    border-top:1px solid var(--frame);padding:40px 0;text-align:center;
-    color:var(--text-dim);font-size:.85rem;
-  }
-  footer a{color:var(--text-dim);}
-  footer .heart{color:var(--accent);}
+  footer{padding:32px 0;text-align:center;color:var(--text-dim);font-size:.78rem;}
 
   @media (max-width:640px){
     nav ul{display:none;}
-    .flow{flex-direction:column;}
-    .flow-arrow{transform:rotate(90deg);padding:8px 0;}
+    .flow{grid-template-columns:1fr;}
   }
 </style>
 </head>
 <body>
-<div class="grid-bg"></div>
 
+<div class="stripe"></div>
 <nav>
   <div class="wrap">
-    <div class="brand"><span class="dot"></span>claude-crew</div>
+    <div class="brand">claude<span class="tag">-</span>crew</div>
     <ul>
       <li><a href="#what">What you get</a></li>
       <li><a href="#crew">Crew</a></li>
       <li><a href="#install">Install</a></li>
     </ul>
-    <a class="gh-btn" href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">GitHub →</a>
+    <a class="gh-btn" href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">GitHub</a>
   </div>
 </nav>
 
 <header class="hero">
   <div class="wrap">
-    <div class="kicker">MIT LICENSED · CLAUDE CODE STARTER KIT</div>
-    <h1>Clone it. Run it.<br>Start shipping with a <span class="accent">crew</span>.</h1>
+    <div class="kicker">MIT Licensed / Claude Code Starter Kit</div>
+    <h1>Clone it. Run it.<br>Ship with a <span class="amber">crew</span>.</h1>
     <p class="subtitle">An opinionated Claude Code starter kit, plus a crew system that spawns isolated Claude Code workers into their own git worktrees to ship tasks in parallel.</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="#install">Get started →</a>
+      <a class="btn btn-primary" href="#install">Get started</a>
       <a class="btn btn-ghost" href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">View on GitHub</a>
     </div>
 
     <div class="terminal">
-      <div class="terminal-bar">
-        <span></span><span></span><span></span>
-        <span class="path">~/my-project</span>
-      </div>
+      <div class="terminal-bar">~/my-project</div>
       <div class="terminal-body" id="term"></div>
     </div>
   </div>
@@ -252,34 +187,33 @@
       <p>Not a boilerplate dump — memory, hooks, agents, and a crew system that already talk to each other.</p>
     </div>
     <div class="hyperframes">
-      <div class="hframe" style="--glow:#3ddc84">
-        <span class="icon">🧠</span>
+      <div class="hframe">
+        <span class="num">01</span>
         <h3>Memory</h3>
         <p><code>CLAUDE.md</code> with canary, error protocol, context rules — committed, teammates see the same thing.</p>
       </div>
-      <div class="hframe" style="--glow:#9d7cf5">
-        <span class="icon">👥</span>
+      <div class="hframe">
+        <span class="num">02</span>
         <h3>Crew</h3>
         <p>Spawn Claude Code workers into isolated git worktrees (herdr or tmux), watch them, land finished work as a PR.</p>
-        <span class="tag">core feature</span>
       </div>
-      <div class="hframe" style="--glow:#f5b642">
-        <span class="icon">⚡</span>
+      <div class="hframe">
+        <span class="num">03</span>
         <h3>Token tools</h3>
-        <p>RTK (89% avg CLI output compression) · Caveman (70% response compression) · ctx7 live library docs.</p>
+        <p>RTK (89% avg CLI output compression), Caveman (70% response compression), ctx7 live library docs.</p>
       </div>
-      <div class="hframe" style="--glow:#3ddc84">
-        <span class="icon">🧩</span>
+      <div class="hframe">
+        <span class="num">04</span>
         <h3>Skills</h3>
         <p>24 lifecycle skills, grill-me / handoff / tdd / git-guardrails, Ponytail anti-overengineering.</p>
       </div>
-      <div class="hframe" style="--glow:#9d7cf5">
-        <span class="icon">🪝</span>
+      <div class="hframe">
+        <span class="num">05</span>
         <h3>Hooks</h3>
-        <p>session-start · pre-deploy-guard · privacy-guard · git-guard · auto-format · statusline, and more.</p>
+        <p>session-start, pre-deploy-guard, privacy-guard, git-guard, auto-format, statusline, and more.</p>
       </div>
-      <div class="hframe" style="--glow:#f5b642">
-        <span class="icon">⌨️</span>
+      <div class="hframe">
+        <span class="num">06</span>
         <h3>Commands</h3>
         <p><code>/commit</code> <code>/pr</code> <code>/ship</code> <code>/plan</code> <code>/spawn</code> <code>/review</code> and six more.</p>
       </div>
@@ -297,30 +231,27 @@
 
     <div class="flow">
       <div class="flow-step"><span class="n">01</span>crew-spawn</div>
-      <div class="flow-arrow">→</div>
       <div class="flow-step"><span class="n">02</span>isolated worktree</div>
-      <div class="flow-arrow">→</div>
       <div class="flow-step"><span class="n">03</span>crew-watch</div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-step"><span class="n">04</span>crew-teardown → PR</div>
+      <div class="flow-step"><span class="n">04</span>crew-teardown / PR</div>
     </div>
 
-    <div style="height:32px"></div>
+    <div style="height:28px"></div>
 
     <div class="hyperframes">
-      <div class="hframe" style="--glow:#3ddc84">
-        <span class="icon">🔀</span>
-        <h3>Backends</h3>
+      <div class="hframe">
+        <span class="num">BACKENDS</span>
+        <h3>herdr or tmux</h3>
         <p><a href="https://herdr.dev" target="_blank" rel="noopener">herdr</a> (default — agent-native terminal) or tmux (fallback, no extra install). Same adapter contract either way.</p>
       </div>
-      <div class="hframe" style="--glow:#9d7cf5">
-        <span class="icon">🔒</span>
-        <h3>Isolation</h3>
+      <div class="hframe">
+        <span class="num">ISOLATION</span>
+        <h3>Separate worktrees</h3>
         <p>Every task gets <code>git worktree add ../crew-worktrees/&lt;slug&gt;</code> — the supervisor session never edits your project directly.</p>
       </div>
-      <div class="hframe" style="--glow:#f5b642">
-        <span class="icon">🚚</span>
-        <h3>Delivery</h3>
+      <div class="hframe">
+        <span class="num">DELIVERY</span>
+        <h3>PR or local merge</h3>
         <p><code>direct-pr</code> (default — pushes + opens a PR) or <code>local-only</code> (fast-forward merge after explicit confirmation).</p>
       </div>
     </div>
@@ -337,12 +268,13 @@
 
     <div class="code-block">
       <button class="copy" onclick="copyInstall(this)">Copy</button>
-<span class="comment"># macOS / Linux / WSL</span>
-<span class="cmd">git</span> clone https://github.com/moneytosms/claude-crew my-project
-<span class="cmd">cd</span> my-project
-<span class="cmd">chmod</span> +x install.sh && ./install.sh</div>
+<div><span class="comment"># macOS / Linux / WSL</span></div>
+<div><span class="cmd">git</span> clone https://github.com/moneytosms/claude-crew my-project</div>
+<div><span class="cmd">cd</span> my-project</div>
+<div><span class="cmd">chmod</span> +x install.sh && ./install.sh</div>
+    </div>
 
-    <div style="height:32px"></div>
+    <div style="height:28px"></div>
 
     <table class="stack-table">
       <thead><tr><th>Requirement</th><th>Why</th></tr></thead>
@@ -359,56 +291,36 @@
 
 <footer>
   <div class="wrap">
-    MIT licensed · <a href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">moneytosms/claude-crew</a> · built for people who'd rather ship than babysit a single Claude session <span class="heart">♥</span>
+    MIT licensed — <a href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">moneytosms/claude-crew</a>
   </div>
 </footer>
 
 <script>
   const lines = [
-    { html: '<span class="prompt">$</span> git clone https://github.com/moneytosms/claude-crew my-project' },
-    { html: '<span class="prompt">$</span> cd my-project && ./install.sh' },
-    { html: '<span class="comment">→ installing RTK, Caveman, ctx7, skills...</span>' },
-    { html: '<span class="comment">→ 5 quick questions: name, description, runtime, formatter, canary</span>' },
-    { html: '<span class="prompt">$</span> claude' },
-    { html: '<span class="comment">→ ready. try: /spawn "fix the flaky login test"</span>' },
+    '<span class="prompt">$</span> git clone https://github.com/moneytosms/claude-crew my-project',
+    '<span class="prompt">$</span> cd my-project && ./install.sh',
+    '<span class="comment">installing RTK, Caveman, ctx7, skills...</span>',
+    '<span class="comment">5 quick questions: name, description, runtime, formatter, canary</span>',
+    '<span class="prompt">$</span> claude',
+    '<span class="comment">ready. try: /spawn "fix the flaky login test"</span>',
   ];
   const term = document.getElementById('term');
-  let li = 0;
-  function typeLine() {
-    if (li >= lines.length) {
-      const c = document.createElement('span');
-      c.className = 'caret';
-      term.appendChild(c);
-      return;
-    }
+  lines.forEach((html, idx) => {
     const div = document.createElement('div');
     div.className = 'line';
+    div.innerHTML = html;
     term.appendChild(div);
-    const src = lines[li].html;
-    // reveal char by char, ignoring markup tags
-    let i = 0, out = '', inTag = false;
-    const timer = setInterval(() => {
-      if (i >= src.length) {
-        clearInterval(timer);
-        li++;
-        setTimeout(typeLine, 260);
-        return;
-      }
-      const ch = src[i];
-      out += ch;
-      if (ch === '<') inTag = true;
-      if (ch === '>') inTag = false;
-      div.innerHTML = out;
-      i++;
-    }, inTag ? 0 : 14);
-  }
-  typeLine();
+  });
+  const c = document.createElement('span');
+  c.className = 'caret';
+  term.appendChild(c);
+  setInterval(() => { c.style.visibility = c.style.visibility === 'hidden' ? 'visible' : 'hidden'; }, 530);
 
   function copyInstall(btn) {
     const text = 'git clone https://github.com/moneytosms/claude-crew my-project\ncd my-project\nchmod +x install.sh && ./install.sh';
     navigator.clipboard.writeText(text).then(() => {
       const orig = btn.textContent;
-      btn.textContent = 'Copied!';
+      btn.textContent = 'Copied';
       setTimeout(() => btn.textContent = orig, 1400);
     });
   }
