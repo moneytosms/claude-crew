@@ -3,36 +3,42 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>claude-crew — opinionated Claude Code starter kit + crew orchestration</title>
+<title>claude-crew: opinionated Claude Code starter kit + crew orchestration</title>
 <meta name="description" content="Clone it, run the install script, answer five questions, start building. Spawn isolated Claude Code workers into git worktrees when you need more than one pair of hands.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231b2430'/%3E%3Cpath d='M20 40c0-11 8-19 18-19 4 0 7 1 9 3l-4 6c-1.5-1.5-3.5-2.5-6-2.5-6 0-10 5-10 12.5S27 52 33 52c2.5 0 4.5-1 6-2.5l4 6c-2 2-5 3-9 3-10 0-18-8-18-18.5z' fill='%23f2b866'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#20202c;
-    --clay:#2a2a3a;
-    --clay-raised:#31314400;
-    --text:#eeeaf5;
-    --text-dim:#a29fb3;
-    --coral:#ff917a;
-    --coral-strong:#ff8a6b;
-    --mint:#7fe0c3;
-    --lavender:#b7a4f0;
-    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    --sans: "Segoe UI", ui-rounded, system-ui, -apple-system, "Helvetica Neue", sans-serif;
-    --shadow-dark: rgba(10,9,16,0.55);
-    --shadow-light: rgba(255,255,255,0.05);
+    --bg:#1b2430;
+    --clay:#25303f;
+    --text:#f2ede2;
+    --text-dim:#93a0ac;
+    --amber:#f2b866;
+    --amber-strong:#eda94a;
+    --sage:#8fc9a9;
+    --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    --sans: "Plus Jakarta Sans", ui-rounded, system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --shadow-dark: rgba(6,9,14,0.55);
+    --shadow-light: rgba(255,255,255,0.04);
   }
   *{box-sizing:border-box;margin:0;padding:0;}
+  html{scroll-behavior:smooth;}
   body{
     background:var(--bg);
     color:var(--text);
     font-family:var(--sans);
     line-height:1.6;
   }
-  a{color:var(--coral-strong);text-decoration:none;}
+  a{color:var(--amber-strong);text-decoration:none;}
   a:hover{text-decoration:underline;}
   code{font-family:var(--mono);}
 
   .wrap{max-width:980px;margin:0 auto;padding:0 24px;}
+
+  .reveal{opacity:0;transform:translateY(18px);transition:opacity .6s ease, transform .6s ease;}
+  .reveal.in-view{opacity:1;transform:translateY(0);}
 
   /* clay mixin, applied inline via class */
   .clay{
@@ -46,7 +52,7 @@
   nav{padding:18px 0;}
   nav .wrap{display:flex;align-items:center;justify-content:space-between;}
   .brand{font-weight:800;font-size:1.1rem;letter-spacing:-.01em;}
-  .brand .dot{color:var(--coral-strong);}
+  .brand .dot{color:var(--amber-strong);}
   nav ul{list-style:none;display:flex;gap:26px;font-size:.88rem;}
   nav ul a{color:var(--text-dim);font-weight:600;}
   nav ul a:hover{color:var(--text);text-decoration:none;}
@@ -58,23 +64,25 @@
   }
   .gh-btn:hover{text-decoration:none;box-shadow:2px 2px 6px var(--shadow-dark), -2px -2px 5px var(--shadow-light);}
 
-  header.hero{padding:64px 0 60px;}
+  header.hero{padding:72px 0 64px;text-align:center;}
   .kicker{
     display:inline-block;font-size:.78rem;font-weight:700;
-    color:#241610;background:var(--coral);padding:8px 18px;border-radius:999px;margin-bottom:26px;
+    color:#241610;background:var(--amber);padding:8px 18px;border-radius:999px;margin-bottom:26px;
     box-shadow:4px 4px 10px var(--shadow-dark), -3px -3px 8px var(--shadow-light);
+    animation:bob 4s ease-in-out infinite;
   }
+  @keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(-6px);}}
   h1{
     font-size:clamp(2.1rem, 5.5vw, 3.6rem);
     font-weight:800;letter-spacing:-.02em;line-height:1.1;
     margin-bottom:20px;
   }
-  h1 .accent{color:var(--coral-strong);}
+  h1 .accent{color:var(--amber-strong);}
   .subtitle{
     font-size:clamp(1rem,1.6vw,1.15rem);color:var(--text-dim);
-    max-width:600px;margin-bottom:36px;
+    max-width:600px;margin:0 auto 36px;
   }
-  .cta-row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:48px;}
+  .cta-row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:48px;justify-content:center;}
   .btn{
     font-family:var(--sans);font-weight:700;font-size:.92rem;
     padding:15px 26px;cursor:pointer;border:none;border-radius:999px;
@@ -82,11 +90,11 @@
     transition:box-shadow .15s ease, transform .15s ease;
   }
   .btn:hover{transform:translateY(1px);box-shadow:3px 3px 8px var(--shadow-dark), -2px -2px 6px var(--shadow-light);}
-  .btn-primary{background:var(--coral-strong);color:#2a1a12;}
+  .btn-primary{background:var(--amber-strong);color:#2a1a12;}
   .btn-ghost{background:var(--clay);color:var(--text);}
 
   .terminal{
-    max-width:640px;
+    max-width:640px;margin:0 auto;text-align:left;
     background:var(--clay);border-radius:26px;overflow:hidden;
     box-shadow:9px 9px 18px var(--shadow-dark), -7px -7px 16px var(--shadow-light);
   }
@@ -99,17 +107,17 @@
     padding:8px 22px 22px;font-family:var(--mono);font-size:.85rem;min-height:140px;
   }
   .terminal-body .line{color:var(--text);white-space:pre-wrap;word-break:break-all;margin-bottom:5px;}
-  .terminal-body .prompt{color:var(--mint);font-weight:700;}
+  .terminal-body .prompt{color:var(--sage);font-weight:700;}
   .terminal-body .comment{color:var(--text-dim);}
-  .caret{display:inline-block;width:7px;height:1em;background:var(--coral-strong);border-radius:2px;vertical-align:text-bottom;}
+  .caret{display:inline-block;width:7px;height:1em;background:var(--amber-strong);border-radius:2px;vertical-align:text-bottom;}
 
   section{padding:60px 0;}
-  .section-head{margin-bottom:34px;}
+  .section-head{margin-bottom:34px;text-align:center;}
   .section-head .eyebrow{
-    font-size:.78rem;color:var(--coral-strong);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;font-weight:700;
+    font-size:.78rem;color:var(--amber-strong);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;font-weight:700;
   }
   .section-head h2{font-size:clamp(1.4rem,3vw,2rem);font-weight:800;letter-spacing:-.01em;}
-  .section-head p{color:var(--text-dim);max-width:580px;margin-top:10px;font-size:.92rem;}
+  .section-head p{color:var(--text-dim);max-width:580px;margin:10px auto 0;font-size:.92rem;}
 
   .hyperframes{
     display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
@@ -118,9 +126,14 @@
   .hframe{
     background:var(--clay);padding:26px;border-radius:24px;
     box-shadow:7px 7px 15px var(--shadow-dark), -6px -6px 13px var(--shadow-light);
+    transition:transform .2s ease, box-shadow .2s ease;
+  }
+  .hframe:hover{
+    transform:translateY(-5px);
+    box-shadow:10px 10px 20px var(--shadow-dark), -8px -8px 16px var(--shadow-light);
   }
   .hframe .num{
-    font-size:.78rem;color:var(--coral-strong);font-weight:800;display:block;margin-bottom:12px;
+    font-size:.78rem;color:var(--amber-strong);font-weight:800;display:block;margin-bottom:12px;
   }
   .hframe h3{font-size:1.05rem;font-weight:700;margin-bottom:8px;}
   .hframe p{color:var(--text-dim);font-size:.88rem;}
@@ -132,8 +145,10 @@
   .flow-step{
     background:var(--clay);padding:18px;font-size:.85rem;font-weight:600;text-align:center;border-radius:20px;
     box-shadow:6px 6px 13px var(--shadow-dark), -5px -5px 11px var(--shadow-light);
+    transition:transform .2s ease;
   }
-  .flow-step .n{color:var(--coral-strong);font-weight:800;display:block;margin-bottom:6px;font-size:.8rem;}
+  .flow-step:hover{transform:translateY(-4px);}
+  .flow-step .n{color:var(--amber-strong);font-weight:800;display:block;margin-bottom:6px;font-size:.8rem;}
 
   .stack-table{width:100%;border-collapse:separate;border-spacing:0 10px;font-size:.88rem;}
   .stack-table th, .stack-table td{
@@ -141,7 +156,7 @@
   }
   .stack-table thead th{color:var(--text-dim);font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:0 18px 8px;}
   .stack-table tbody tr{background:var(--clay);box-shadow:5px 5px 11px var(--shadow-dark), -4px -4px 9px var(--shadow-light);}
-  .stack-table tbody tr td:first-child{border-radius:16px 0 0 16px;color:var(--coral-strong);font-weight:700;white-space:nowrap;}
+  .stack-table tbody tr td:first-child{border-radius:16px 0 0 16px;color:var(--amber-strong);font-weight:700;white-space:nowrap;}
   .stack-table tbody tr td:last-child{border-radius:0 16px 16px 0;color:var(--text-dim);}
 
   .code-block{
@@ -155,9 +170,9 @@
     font-family:var(--sans);font-weight:700;
     box-shadow:3px 3px 7px var(--shadow-dark), -2px -2px 6px var(--shadow-light);
   }
-  .code-block .copy:hover{color:var(--coral-strong);}
+  .code-block .copy:hover{color:var(--amber-strong);}
   .code-block .comment{color:var(--text-dim);}
-  .code-block .cmd{color:var(--mint);}
+  .code-block .cmd{color:var(--sage);}
   .code-block div{white-space:pre-wrap;word-break:break-all;}
 
   footer{padding:40px 0;text-align:center;color:var(--text-dim);font-size:.82rem;}
@@ -205,13 +220,13 @@
     <div class="section-head">
       <div class="eyebrow">What you get</div>
       <h2>Ten things, wired together</h2>
-      <p>Not a boilerplate dump — memory, hooks, agents, and a crew system that already talk to each other.</p>
+      <p>Not a boilerplate dump: memory, hooks, agents, and a crew system that already talk to each other.</p>
     </div>
     <div class="hyperframes">
       <div class="hframe">
         <span class="num">01</span>
         <h3>Memory</h3>
-        <p><code>CLAUDE.md</code> with canary, error protocol, context rules — committed, teammates see the same thing.</p>
+        <p><code>CLAUDE.md</code> with canary, error protocol, context rules, committed so teammates see the same thing.</p>
       </div>
       <div class="hframe">
         <span class="num">02</span>
@@ -247,7 +262,7 @@
     <div class="section-head">
       <div class="eyebrow">Parallel execution</div>
       <h2>Crew: more than one pair of hands</h2>
-      <p><code>crew/</code> spawns extra Claude Code sessions ("workers") into isolated worktrees, watches them, and lands finished work — so you're not stuck babysitting one task at a time.</p>
+      <p><code>crew/</code> spawns extra Claude Code sessions ("workers") into isolated worktrees, watches them, and lands finished work, so you're not stuck babysitting one task at a time.</p>
     </div>
 
     <div class="flow">
@@ -263,17 +278,17 @@
       <div class="hframe">
         <span class="num">BACKENDS</span>
         <h3>herdr or tmux</h3>
-        <p><a href="https://herdr.dev" target="_blank" rel="noopener">herdr</a> (default — agent-native terminal) or tmux (fallback, no extra install). Same adapter contract either way.</p>
+        <p><a href="https://herdr.dev" target="_blank" rel="noopener">herdr</a> (default, agent-native terminal) or tmux (fallback, no extra install). Same adapter contract either way.</p>
       </div>
       <div class="hframe">
         <span class="num">ISOLATION</span>
         <h3>Separate worktrees</h3>
-        <p>Every task gets <code>git worktree add ../crew-worktrees/&lt;slug&gt;</code> — the supervisor session never edits your project directly.</p>
+        <p>Every task gets <code>git worktree add ../crew-worktrees/&lt;slug&gt;</code>. The supervisor session never edits your project directly.</p>
       </div>
       <div class="hframe">
         <span class="num">DELIVERY</span>
         <h3>PR or local merge</h3>
-        <p><code>direct-pr</code> (default — pushes + opens a PR) or <code>local-only</code> (fast-forward merge after explicit confirmation).</p>
+        <p><code>direct-pr</code> (default, pushes and opens a PR) or <code>local-only</code> (fast-forward merge after explicit confirmation).</p>
       </div>
     </div>
   </div>
@@ -284,7 +299,7 @@
     <div class="section-head">
       <div class="eyebrow">Day to day</div>
       <h2>How you actually use it</h2>
-      <p>Four phases: opening a session, working a task, finishing it, shipping it. Nothing here is optional ceremony — every step maps to a hook or a command.</p>
+      <p>Four phases: opening a session, working a task, finishing it, shipping it. Nothing here is optional ceremony, every step maps to a hook or a command.</p>
     </div>
 
     <table class="stack-table">
@@ -292,12 +307,12 @@
       <tbody>
         <tr><td>Opening</td><td>The <code>session-start</code> hook fires automatically. Sets terminal tab title to the branch, surfaces any in-progress checkpoint.</td></tr>
         <tr><td>Before anything non-trivial</td><td><code>/plan</code> scaffolds Goal / Constraints / Acceptance Criteria / Unresolved Questions in <code>.claude/plans/</code>.</td></tr>
-        <tr><td>Unfamiliar library</td><td>Claude runs <code>npx ctx7 library &lt;name&gt; &lt;query&gt;</code> before writing API calls — never guesses from training data.</td></tr>
+        <tr><td>Unfamiliar library</td><td>Claude runs <code>npx ctx7 library &lt;name&gt; &lt;query&gt;</code> before writing API calls, never guesses from training data.</td></tr>
         <tr><td>Every write</td><td><code>auto-format</code> hook runs <code>PROJECT_FMT</code> in the background. All bash logged to <code>.claude/bash.log</code>.</td></tr>
         <tr><td>Context getting long</td><td><code>/caveman</code> halves output verbosity. <code>/checkpoint</code> saves exact state before stopping.</td></tr>
         <tr><td>Need parallel hands</td><td><code>/spawn "fix the flaky login test"</code> puts a worker in its own worktree, keeps working while you do something else.</td></tr>
-        <tr><td>Finishing a task</td><td>Every completed task ends with <code>[Canary:PROJECT_NAME:TASK_NAME]</code> — the <code>keep-going</code> hook nudges Claude to continue if it's missing.</td></tr>
-        <tr><td>Ending a session</td><td><code>/handoff</code> instead of <code>/compact</code> — precise surgical session doc, not lossy compression.</td></tr>
+        <tr><td>Finishing a task</td><td>Every completed task ends with <code>[Canary:PROJECT_NAME:TASK_NAME]</code>. The <code>keep-going</code> hook nudges Claude to continue if it's missing.</td></tr>
+        <tr><td>Ending a session</td><td><code>/handoff</code> instead of <code>/compact</code>, a precise surgical session doc, not lossy compression.</td></tr>
         <tr><td>Shipping</td><td><code>/ship</code> runs lint, build, test, commit, PR. Stops at the first failure. <code>pre-deploy-guard</code> gates raw deploy commands the same way.</td></tr>
         <tr><td>Review</td><td><code>/review</code> invokes the CodeReviewer agent on your current diff, returns a severity-tagged report. You decide what to act on.</td></tr>
       </tbody>
@@ -350,7 +365,7 @@
     <div class="section-head">
       <div class="eyebrow">Existing project</div>
       <h2>Adopting into a repo you already have</h2>
-      <p>Already have a repo with its own <code>.git</code> and <code>CLAUDE.md</code>? Don't use <code>install.sh</code> — it wipes git history. Use <code>install-existing</code> instead.</p>
+      <p>Already have a repo with its own <code>.git</code> and <code>CLAUDE.md</code>? Don't use <code>install.sh</code>, it wipes git history. Use <code>install-existing</code> instead.</p>
     </div>
 
     <div class="hyperframes">
@@ -372,12 +387,12 @@
       <div class="hframe">
         <span class="num">04</span>
         <h3>Merges CLAUDE.md</h3>
-        <p>Claude detects your stack (package.json, pyproject.toml, Cargo.toml, go.mod, and so on), fills in real <code>rtk</code> subcommands, and merges template sections into your file — yours stays the base, nothing overwritten.</p>
+        <p>Claude detects your stack (package.json, pyproject.toml, Cargo.toml, go.mod, and so on), fills in real <code>rtk</code> subcommands, and merges template sections into your file, yours stays the base, nothing overwritten.</p>
       </div>
     </div>
 
     <div style="height:16px"></div>
-    <p style="color:var(--text-dim);font-size:.85rem;">Nothing is committed for you — review the diff (<code>git status</code>, <code>git diff</code>) and commit when happy.</p>
+    <p style="color:var(--text-dim);font-size:.85rem;">Nothing is committed for you, review the diff (<code>git status</code>, <code>git diff</code>) and commit when happy.</p>
   </div>
 </section>
 
@@ -407,7 +422,7 @@
     </div>
 
     <div style="height:12px"></div>
-    <p style="color:var(--text-dim);font-size:.85rem;">The script installs all tooling, checks crew's backend deps (non-fatal), wipes the template git history, inits a fresh repo, then opens Claude to ask the five questions. On native Windows, hooks and crew are <code>.sh</code> scripts — <code>install.ps1</code> checks for WSL and warns you to <code>chmod +x</code> them there if it can't reach WSL itself.</p>
+    <p style="color:var(--text-dim);font-size:.85rem;">The script installs all tooling, checks crew's backend deps (non-fatal), wipes the template git history, inits a fresh repo, then opens Claude to ask the five questions. On native Windows, hooks and crew are <code>.sh</code> scripts. <code>install.ps1</code> checks for WSL and warns you to <code>chmod +x</code> them there if it can't reach WSL itself.</p>
 
     <div style="height:28px"></div>
 
@@ -432,13 +447,13 @@
     <table class="stack-table">
       <thead><tr><th>Step</th><th>Do this</th></tr></thead>
       <tbody>
-        <tr><td>01</td><td>Fill in the rest of <code>CLAUDE.md</code> as the project takes shape — Test, Lint, Build, Deploy commands.</td></tr>
-        <tr><td>02</td><td>Create <code>.claude/rules/</code> files as major directories emerge — see <code>rules/example.md</code> for the format.</td></tr>
+        <tr><td>01</td><td>Fill in the rest of <code>CLAUDE.md</code> as the project takes shape: Test, Lint, Build, Deploy commands.</td></tr>
+        <tr><td>02</td><td>Create <code>.claude/rules/</code> files as major directories emerge, see <code>rules/example.md</code> for the format.</td></tr>
         <tr><td>03</td><td>Teammates run through <code>ONBOARDING.md</code> to get local settings configured.</td></tr>
-        <tr><td>04</td><td>Read <code>SKILLS.md</code> — exact trigger phrases for every bundled or recommended skill.</td></tr>
+        <tr><td>04</td><td>Read <code>SKILLS.md</code>: exact trigger phrases for every bundled or recommended skill.</td></tr>
         <tr><td>05</td><td>Run <code>crew/bin/crew-doctor</code> to confirm your crew backend is ready, if you plan to spawn workers.</td></tr>
-        <tr><td>06</td><td>Run <code>/ponytail-audit</code> once the codebase has real code — finds complexity to cut.</td></tr>
-        <tr><td>07</td><td>Check <code>rtk gain</code> after a few sessions — shows your actual token savings.</td></tr>
+        <tr><td>06</td><td>Run <code>/ponytail-audit</code> once the codebase has real code, finds complexity to cut.</td></tr>
+        <tr><td>07</td><td>Check <code>rtk gain</code> after a few sessions, shows your actual token savings.</td></tr>
       </tbody>
     </table>
   </div>
@@ -446,7 +461,7 @@
 
 <footer>
   <div class="wrap">
-    MIT licensed — <a href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">moneytosms/claude-crew</a>
+    MIT licensed. <a href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">moneytosms/claude-crew</a>
   </div>
 </footer>
 
@@ -470,6 +485,19 @@
   c.className = 'caret';
   term.appendChild(c);
   setInterval(() => { c.style.visibility = c.style.visibility === 'hidden' ? 'visible' : 'hidden'; }, 530);
+
+  document.querySelectorAll('section .section-head, section .hyperframes, section .flow, section .code-block, section table').forEach(el => {
+    el.classList.add('reveal');
+  });
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in-view');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.15 });
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
 
   function copyInstall(btn) {
     const text = 'git clone https://github.com/moneytosms/claude-crew my-project\ncd my-project\nchmod +x install.sh && ./install.sh';
