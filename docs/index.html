@@ -156,6 +156,7 @@
     <ul>
       <li><a href="#what">What you get</a></li>
       <li><a href="#crew">Crew</a></li>
+      <li><a href="#usage">Usage</a></li>
       <li><a href="#install">Install</a></li>
     </ul>
     <a class="gh-btn" href="https://github.com/moneytosms/claude-crew" target="_blank" rel="noopener">GitHub</a>
@@ -258,6 +259,108 @@
   </div>
 </section>
 
+<section id="usage">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="eyebrow">Day to day</div>
+      <h2>How you actually use it</h2>
+      <p>Four phases: opening a session, working a task, finishing it, shipping it. Nothing here is optional ceremony — every step maps to a hook or a command.</p>
+    </div>
+
+    <table class="stack-table">
+      <thead><tr><th>Phase</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>Opening</td><td>The <code>session-start</code> hook fires automatically. Sets terminal tab title to the branch, surfaces any in-progress checkpoint.</td></tr>
+        <tr><td>Before anything non-trivial</td><td><code>/plan</code> scaffolds Goal / Constraints / Acceptance Criteria / Unresolved Questions in <code>.claude/plans/</code>.</td></tr>
+        <tr><td>Unfamiliar library</td><td>Claude runs <code>npx ctx7 library &lt;name&gt; &lt;query&gt;</code> before writing API calls — never guesses from training data.</td></tr>
+        <tr><td>Every write</td><td><code>auto-format</code> hook runs <code>PROJECT_FMT</code> in the background. All bash logged to <code>.claude/bash.log</code>.</td></tr>
+        <tr><td>Context getting long</td><td><code>/caveman</code> halves output verbosity. <code>/checkpoint</code> saves exact state before stopping.</td></tr>
+        <tr><td>Need parallel hands</td><td><code>/spawn "fix the flaky login test"</code> puts a worker in its own worktree, keeps working while you do something else.</td></tr>
+        <tr><td>Finishing a task</td><td>Every completed task ends with <code>[Canary:PROJECT_NAME:TASK_NAME]</code> — the <code>keep-going</code> hook nudges Claude to continue if it's missing.</td></tr>
+        <tr><td>Ending a session</td><td><code>/handoff</code> instead of <code>/compact</code> — precise surgical session doc, not lossy compression.</td></tr>
+        <tr><td>Shipping</td><td><code>/ship</code> runs lint, build, test, commit, PR. Stops at the first failure. <code>pre-deploy-guard</code> gates raw deploy commands the same way.</td></tr>
+        <tr><td>Review</td><td><code>/review</code> invokes the CodeReviewer agent on your current diff, returns a severity-tagged report. You decide what to act on.</td></tr>
+      </tbody>
+    </table>
+
+    <div style="height:36px"></div>
+
+    <div class="section-head">
+      <div class="eyebrow">Crew commands</div>
+      <h2>Running workers from the shell</h2>
+      <p>Slash commands wrap these inside Claude Code; the binaries work standalone too.</p>
+    </div>
+
+    <div class="code-block">
+<div><span class="comment"># check backend deps (herdr by default, or tmux)</span></div>
+<div><span class="cmd">crew/bin/crew-doctor</span></div>
+<div><span class="comment"></span></div>
+<div><span class="comment"># start the poll loop once, in the background</span></div>
+<div><span class="cmd">crew/bin/crew-watch</span> &</div>
+<div><span class="comment"></span></div>
+<div><span class="comment"># spawn a worker on an isolated task</span></div>
+<div><span class="cmd">crew/bin/crew-spawn</span> fix-login "fix the flaky login test"</div>
+<div><span class="comment"></span></div>
+<div><span class="comment"># backlog + pending events</span></div>
+<div><span class="cmd">crew/bin/crew-status</span></div>
+<div><span class="comment"></span></div>
+<div><span class="comment"># land finished work; refuses until committed and landed</span></div>
+<div><span class="cmd">crew/bin/crew-teardown</span> fix-login</div>
+    </div>
+
+    <div style="height:12px"></div>
+    <p style="color:var(--text-dim);font-size:.85rem;">Slash-command form inside Claude Code: <code>/spawn</code>, <code>/crew-status</code>, <code>/crew-send</code>, <code>/crew-teardown</code>. Full docs: <a href="https://github.com/moneytosms/claude-crew/blob/main/crew/docs/README.md" target="_blank" rel="noopener">crew/docs/README.md</a> (quickstart), <a href="https://github.com/moneytosms/claude-crew/blob/main/crew/docs/lifecycle.md" target="_blank" rel="noopener">lifecycle.md</a> (spawn / watch / teardown state machine), <a href="https://github.com/moneytosms/claude-crew/blob/main/crew/docs/backends.md" target="_blank" rel="noopener">backends.md</a> (adapter contract, herdr/tmux setup), <a href="https://github.com/moneytosms/claude-crew/blob/main/crew/docs/hooks.md" target="_blank" rel="noopener">hooks.md</a> (what the Stop hook can and can't do).</p>
+
+    <div style="height:36px"></div>
+
+    <div class="section-head">
+      <div class="eyebrow">Statusline</div>
+      <h2>Two lines, every render</h2>
+    </div>
+
+    <div class="code-block">
+<div>[Sonnet 5] claude-crew main*</div>
+<div>default/high | 34% ctx | 5h:12% | 7d:41%</div>
+    </div>
+    <div style="height:12px"></div>
+    <p style="color:var(--text-dim);font-size:.85rem;">Line 1: model, repo name, git branch (<code>*</code> if dirty), plus <code>wt:&lt;name&gt;</code> for an active Claude Code worktree and <code>agent:&lt;name&gt;</code> if the session is a subagent. Line 2: active output style / reasoning effort, <code>fast</code> prefix if fast mode is on, context-window usage (color-coded), rolling 5-hour / 7-day rate-limit usage. Implementation: <code>.claude/hooks/statusline.sh</code>.</p>
+
+    <div style="height:36px"></div>
+
+    <div class="section-head">
+      <div class="eyebrow">Existing project</div>
+      <h2>Adopting into a repo you already have</h2>
+      <p>Already have a repo with its own <code>.git</code> and <code>CLAUDE.md</code>? Don't use <code>install.sh</code> — it wipes git history. Use <code>install-existing</code> instead.</p>
+    </div>
+
+    <div class="hyperframes">
+      <div class="hframe">
+        <span class="num">01</span>
+        <h3>Backs up .claude/</h3>
+        <p>If you already have one, it's backed up to <code>.claude.backup-&lt;timestamp&gt;/</code> before the template's hooks, agents, commands, and rules are written in its place.</p>
+      </div>
+      <div class="hframe">
+        <span class="num">02</span>
+        <h3>Adopts crew/</h3>
+        <p>Copies in <code>crew/</code> if you don't already have it; leaves an existing one alone. Same treatment for <code>.mcp.json</code>.</p>
+      </div>
+      <div class="hframe">
+        <span class="num">03</span>
+        <h3>Fixes permissions</h3>
+        <p><code>chmod +x</code> on hooks and crew scripts. On Windows, run that step yourself in WSL or Git Bash afterward.</p>
+      </div>
+      <div class="hframe">
+        <span class="num">04</span>
+        <h3>Merges CLAUDE.md</h3>
+        <p>Claude detects your stack (package.json, pyproject.toml, Cargo.toml, go.mod, and so on), fills in real <code>rtk</code> subcommands, and merges template sections into your file — yours stays the base, nothing overwritten.</p>
+      </div>
+    </div>
+
+    <div style="height:16px"></div>
+    <p style="color:var(--text-dim);font-size:.85rem;">Nothing is committed for you — review the diff (<code>git status</code>, <code>git diff</code>) and commit when happy.</p>
+  </div>
+</section>
+
 <section id="install">
   <div class="wrap">
     <div class="section-head">
@@ -274,6 +377,18 @@
 <div><span class="cmd">chmod</span> +x install.sh && ./install.sh</div>
     </div>
 
+    <div style="height:16px"></div>
+
+    <div class="code-block">
+<div><span class="comment"># Windows (PowerShell)</span></div>
+<div><span class="cmd">git</span> clone https://github.com/moneytosms/claude-crew my-project</div>
+<div><span class="cmd">cd</span> my-project</div>
+<div><span class="cmd">.\install.ps1</span></div>
+    </div>
+
+    <div style="height:12px"></div>
+    <p style="color:var(--text-dim);font-size:.85rem;">The script installs all tooling, checks crew's backend deps (non-fatal), wipes the template git history, inits a fresh repo, then opens Claude to ask the five questions. On native Windows, hooks and crew are <code>.sh</code> scripts — <code>install.ps1</code> checks for WSL and warns you to <code>chmod +x</code> them there if it can't reach WSL itself.</p>
+
     <div style="height:28px"></div>
 
     <table class="stack-table">
@@ -284,6 +399,26 @@
         <tr><td>git, gh</td><td><code>/commit</code>, <code>/pr</code>, <code>/ship</code>, crew's direct-pr delivery</td></tr>
         <tr><td>jq</td><td>statusline + crew state</td></tr>
         <tr><td>herdr or tmux</td><td>crew worker backend (optional)</td></tr>
+      </tbody>
+    </table>
+
+    <div style="height:36px"></div>
+
+    <div class="section-head">
+      <div class="eyebrow">After install</div>
+      <h2>Seven things to do next</h2>
+    </div>
+
+    <table class="stack-table">
+      <thead><tr><th>Step</th><th>Do this</th></tr></thead>
+      <tbody>
+        <tr><td>01</td><td>Fill in the rest of <code>CLAUDE.md</code> as the project takes shape — Test, Lint, Build, Deploy commands.</td></tr>
+        <tr><td>02</td><td>Create <code>.claude/rules/</code> files as major directories emerge — see <code>rules/example.md</code> for the format.</td></tr>
+        <tr><td>03</td><td>Teammates run through <code>ONBOARDING.md</code> to get local settings configured.</td></tr>
+        <tr><td>04</td><td>Read <code>SKILLS.md</code> — exact trigger phrases for every bundled or recommended skill.</td></tr>
+        <tr><td>05</td><td>Run <code>crew/bin/crew-doctor</code> to confirm your crew backend is ready, if you plan to spawn workers.</td></tr>
+        <tr><td>06</td><td>Run <code>/ponytail-audit</code> once the codebase has real code — finds complexity to cut.</td></tr>
+        <tr><td>07</td><td>Check <code>rtk gain</code> after a few sessions — shows your actual token savings.</td></tr>
       </tbody>
     </table>
   </div>
