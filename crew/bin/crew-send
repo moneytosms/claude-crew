@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# crew-send <slug> "<message>" — steer a running worker. Only targets
+# tasks present in backlog.json, never a raw backend target string.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/state.sh"
+
+SLUG="${1:-}"; MSG="${2:-}"
+[ -n "$SLUG" ] && [ -n "$MSG" ] || { echo "usage: crew-send <slug> \"<message>\"" >&2; exit 1; }
+
+ENTRY=$(crew_backlog_get_by_slug "$SLUG")
+[ -n "$ENTRY" ] || { echo "error: no backlog entry for slug '$SLUG'" >&2; exit 1; }
+
+BACKEND=$(printf '%s' "$ENTRY" | jq -r .backend)
+TARGET=$(printf '%s' "$ENTRY" | jq -r .target)
+
+CREW_BACKEND="$BACKEND"
+source "$CREW_ROOT/lib/backend.sh"
+
+crew_backend_send_text_submit "$TARGET" "$MSG" 5 0.5 0.5
+echo "sent to $SLUG ($TARGET)"

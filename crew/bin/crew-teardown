@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# crew-teardown <slug> [--force] [--yes]
+# direct-pr: push + open PR if missing, then remove worktree/window only
+#            (branch + PR survive for review).
+# local-only: after explicit confirmation, ff-merge locally, then remove
+#            worktree + branch.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/worktree.sh"
+source "$CREW_ROOT/lib/state.sh"
+
+SLUG=""; FORCE=""; YES=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force) FORCE=1; shift ;;
+    --yes) YES=1; shift ;;
+    *) SLUG=$1; shift ;;
+  esac
+done
+[ -n "$SLUG" ] || { echo "usage: crew-teardown <slug> [--force] [--yes]" >&2; exit 1; }
+
+ENTRY=$(crew_backlog_get_by_slug "$SLUG")
+[ -n "$ENTRY" ] || { echo "error: no backlog entry for slug '$SLUG'" >&2; exit 1; }
+
+ID=$(printf '%s' "$ENTRY" | jq -r .id)
+BRANCH=$(printf '%s' "$ENTRY" | jq -r .branch)
+WT=$(printf '%s' "$ENTRY" | jq -r .worktree_path)
+BACKEND=$(printf '%s' "$ENTRY" | jq -r .backend)
+TARGET=$(printf '%s' "$ENTRY" | jq -r .target)
+DELIVERY=$(printf '%s' "$ENTRY" | jq -r .delivery_mode)
+MAIN_BRANCH=$(git -C "$WT" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#origin/##')
+MAIN_BRANCH="${MAIN_BRANCH:-main}"
+
+crew_assert_isolated_worktree "$WT" || exit 1
+
+# Landing itself (push+PR for direct-pr, confirmed ff-merge for local-only)
+# happens below, per delivery mode — that IS how work gets landed here, so
+# it can't be a precondition. --force means "skip landing, discard and
+# tear down anyway"; the only unconditional precondition is a clean tree.
+if [ -z "$FORCE" ] && crew_worktree_dirty "$WT"; then
+  echo "refused: '$WT' has uncommitted changes. Commit/discard first, or pass --force." >&2
+  exit 1
+fi
+
+case "$DELIVERY" in
+  direct-pr)
+    git -C "$WT" push -u origin "$BRANCH" 2>&1 | tail -5
+    if ! gh pr view "$BRANCH" >/dev/null 2>&1; then
+      gh pr create --fill --head "$BRANCH" || echo "warning: gh pr create failed — open it manually" >&2
+    fi
+    ;;
+  local-only)
+    if [ -z "$FORCE" ]; then
+      if [ -z "$YES" ]; then
+        echo "about to: git merge --ff-only $BRANCH into $MAIN_BRANCH. Rerun with --yes to confirm." >&2
+        exit 1
+      fi
+      ROOT=$(crew_repo_root)
+      git -C "$ROOT" merge --ff-only "$BRANCH" || { echo "error: fast-forward merge failed (branch diverged from $MAIN_BRANCH?)" >&2; exit 1; }
+    fi
+    ;;
+esac
+
+CREW_BACKEND="$BACKEND"
+source "$CREW_ROOT/lib/backend.sh"
+crew_backend_kill "$TARGET" || true
+
+crew_worktree_remove "$WT" "$BRANCH" "${FORCE:+--force}" || echo "warning: worktree/branch cleanup incomplete, check 'git worktree list' / 'git branch'" >&2
+
+crew_backlog_set_status "$ID" "done"
+rm -f "$CREW_WAKE_DIR/$ID.json"
+
+echo "torn down $SLUG ($DELIVERY)"

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# crew-status — bearings-style digest: backlog + pending wake events.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/state.sh"
+source "$CREW_ROOT/lib/worktree.sh"
+crew_state_init
+
+echo "== backlog =="
+count=$(crew_backlog_list | jq 'length')
+if [ "$count" = "0" ]; then
+  echo "(empty — nothing spawned yet)"
+else
+  crew_backlog_list | jq -c '.[]' | while IFS= read -r entry; do
+    wt=$(printf '%s' "$entry" | jq -r .worktree_path)
+    branch=$(printf '%s' "$entry" | jq -r .branch)
+    landed="no"
+    [ -d "$wt" ] && crew_worktree_landed "$wt" "$branch" main 2>/dev/null && landed="yes"
+    printf '%s' "$entry" | jq -r --arg landed "$landed" \
+      '"\(.status)\t\(.slug)\t\(.branch)\t\(.backend)\tlanded=\($landed)\tupdated \(.updated_at)"'
+  done | column -t -s "$(printf '\t')"
+fi
+
+echo
+echo "== pending wake events =="
+shopt -s nullglob
+events=("$CREW_WAKE_DIR"/*.json)
+if [ ${#events[@]} -eq 0 ]; then
+  echo "(none — checked $CREW_WAKE_DIR, empty)"
+else
+  for f in "${events[@]}"; do
+    jq -r '"\(.class)\t\(.task_id)\t\(.reason)\t\(.detected_at)"' "$f"
+  done | column -t -s "$(printf '\t')"
+fi

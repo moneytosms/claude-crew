@@ -1,0 +1,15 @@
+{
+  "_comment": "Hand-merge only. Do NOT overwrite .claude/settings.json's existing Stop array — append this as a SECOND entry alongside keep-going.sh's. Both hooks fire on every stop and independently decide pass/block; order doesn't matter since each only ever returns additionalContext or exits 0, never decision:block.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/crew-stop-check.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

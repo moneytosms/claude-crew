@@ -1,0 +1,6 @@
+# Force LF line endings for shell scripts — WSL bash requires LF, not CRLF
+*.sh text eol=lf
+# crew's bin/ scripts are bash with no .sh extension — same requirement
+crew/bin/* text eol=lf
+install.sh text eol=lf
+install-existing.sh text eol=lf
