@@ -7,139 +7,160 @@
 <meta name="description" content="Clone it, run the install script, answer five questions, start building. Spawn isolated Claude Code workers into git worktrees when you need more than one pair of hands.">
 <style>
   :root{
-    --bg:#0d0d0d;
-    --panel:#141414;
-    --line:#3a3a3a;
-    --text:#f0f0ea;
-    --text-dim:#8a8a82;
-    --amber:#ffb500;
+    --bg:#20202c;
+    --clay:#2a2a3a;
+    --clay-raised:#31314400;
+    --text:#eeeaf5;
+    --text-dim:#a29fb3;
+    --coral:#ff917a;
+    --coral-strong:#ff8a6b;
+    --mint:#7fe0c3;
+    --lavender:#b7a4f0;
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: "Segoe UI", ui-rounded, system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --shadow-dark: rgba(10,9,16,0.55);
+    --shadow-light: rgba(255,255,255,0.05);
   }
   *{box-sizing:border-box;margin:0;padding:0;}
   body{
     background:var(--bg);
     color:var(--text);
-    font-family:var(--mono);
-    line-height:1.55;
+    font-family:var(--sans);
+    line-height:1.6;
   }
-  a{color:var(--amber);text-decoration:none;}
+  a{color:var(--coral-strong);text-decoration:none;}
   a:hover{text-decoration:underline;}
+  code{font-family:var(--mono);}
 
-  .wrap{max-width:960px;margin:0 auto;padding:0 20px;}
+  .wrap{max-width:980px;margin:0 auto;padding:0 24px;}
 
-  /* hazard stripe rule */
-  .stripe{
-    height:8px;
-    background:repeating-linear-gradient(135deg, var(--amber) 0 14px, #1a1a1a 14px 28px);
+  /* clay mixin, applied inline via class */
+  .clay{
+    background:var(--clay);
+    border-radius:26px;
+    box-shadow:
+      9px 9px 18px var(--shadow-dark),
+      -7px -7px 16px var(--shadow-light);
   }
 
-  nav{border-bottom:2px solid var(--line);}
-  nav .wrap{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;}
-  .brand{font-weight:700;font-size:1.05rem;letter-spacing:.02em;}
-  .brand .tag{color:var(--amber);}
-  nav ul{list-style:none;display:flex;gap:28px;font-size:.82rem;}
-  nav ul a{color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;}
-  nav ul a:hover{color:var(--text);}
+  nav{padding:18px 0;}
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;}
+  .brand{font-weight:800;font-size:1.1rem;letter-spacing:-.01em;}
+  .brand .dot{color:var(--coral-strong);}
+  nav ul{list-style:none;display:flex;gap:26px;font-size:.88rem;}
+  nav ul a{color:var(--text-dim);font-weight:600;}
+  nav ul a:hover{color:var(--text);text-decoration:none;}
   .gh-btn{
-    border:2px solid var(--text);color:var(--text)!important;
-    padding:7px 16px;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;font-weight:700;
+    color:var(--text)!important;font-weight:700;font-size:.85rem;
+    padding:10px 20px;border-radius:999px;
+    background:var(--clay);
+    box-shadow:5px 5px 12px var(--shadow-dark), -4px -4px 10px var(--shadow-light);
   }
-  .gh-btn:hover{background:var(--text);color:var(--bg)!important;text-decoration:none;}
+  .gh-btn:hover{text-decoration:none;box-shadow:2px 2px 6px var(--shadow-dark), -2px -2px 5px var(--shadow-light);}
 
-  header.hero{padding:80px 0 56px;border-bottom:2px solid var(--line);}
+  header.hero{padding:64px 0 60px;}
   .kicker{
-    display:inline-block;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;
-    color:var(--bg);background:var(--amber);padding:4px 10px;font-weight:700;margin-bottom:24px;
+    display:inline-block;font-size:.78rem;font-weight:700;
+    color:#241610;background:var(--coral);padding:8px 18px;border-radius:999px;margin-bottom:26px;
+    box-shadow:4px 4px 10px var(--shadow-dark), -3px -3px 8px var(--shadow-light);
   }
   h1{
-    font-size:clamp(2rem, 5.5vw, 3.6rem);
-    font-weight:800;letter-spacing:-.01em;line-height:1.08;
-    margin-bottom:20px;text-transform:uppercase;
+    font-size:clamp(2.1rem, 5.5vw, 3.6rem);
+    font-weight:800;letter-spacing:-.02em;line-height:1.1;
+    margin-bottom:20px;
   }
-  h1 .amber{color:var(--amber);}
+  h1 .accent{color:var(--coral-strong);}
   .subtitle{
-    font-size:clamp(.95rem,1.6vw,1.1rem);color:var(--text-dim);
+    font-size:clamp(1rem,1.6vw,1.15rem);color:var(--text-dim);
     max-width:600px;margin-bottom:36px;
   }
-  .cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:48px;}
+  .cta-row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:48px;}
   .btn{
-    font-family:var(--mono);font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;
-    padding:13px 22px;cursor:pointer;border:2px solid var(--text);
+    font-family:var(--sans);font-weight:700;font-size:.92rem;
+    padding:15px 26px;cursor:pointer;border:none;border-radius:999px;
+    box-shadow:6px 6px 14px var(--shadow-dark), -5px -5px 12px var(--shadow-light);
+    transition:box-shadow .15s ease, transform .15s ease;
   }
-  .btn-primary{background:var(--amber);color:var(--bg);border-color:var(--amber);}
-  .btn-primary:hover{background:var(--text);border-color:var(--text);}
-  .btn-ghost{background:transparent;color:var(--text);}
-  .btn-ghost:hover{background:var(--text);color:var(--bg);}
+  .btn:hover{transform:translateY(1px);box-shadow:3px 3px 8px var(--shadow-dark), -2px -2px 6px var(--shadow-light);}
+  .btn-primary{background:var(--coral-strong);color:#2a1a12;}
+  .btn-ghost{background:var(--clay);color:var(--text);}
 
   .terminal{
     max-width:640px;
-    background:var(--panel);border:2px solid var(--line);
+    background:var(--clay);border-radius:26px;overflow:hidden;
+    box-shadow:9px 9px 18px var(--shadow-dark), -7px -7px 16px var(--shadow-light);
   }
   .terminal-bar{
     display:flex;align-items:center;
-    padding:9px 14px;border-bottom:2px solid var(--line);
-    font-size:.75rem;color:var(--text-dim);
-    text-transform:uppercase;letter-spacing:.05em;
+    padding:14px 22px;
+    font-size:.78rem;color:var(--text-dim);font-weight:600;
   }
   .terminal-body{
-    padding:18px 20px;font-size:.85rem;min-height:150px;
+    padding:8px 22px 22px;font-family:var(--mono);font-size:.85rem;min-height:140px;
   }
-  .terminal-body .line{color:var(--text);white-space:pre-wrap;word-break:break-all;margin-bottom:2px;}
-  .terminal-body .prompt{color:var(--amber);}
+  .terminal-body .line{color:var(--text);white-space:pre-wrap;word-break:break-all;margin-bottom:5px;}
+  .terminal-body .prompt{color:var(--mint);font-weight:700;}
   .terminal-body .comment{color:var(--text-dim);}
-  .caret{display:inline-block;width:8px;height:1em;background:var(--amber);vertical-align:text-bottom;}
+  .caret{display:inline-block;width:7px;height:1em;background:var(--coral-strong);border-radius:2px;vertical-align:text-bottom;}
 
-  section{padding:64px 0;border-bottom:2px solid var(--line);}
-  .section-head{margin-bottom:36px;}
+  section{padding:60px 0;}
+  .section-head{margin-bottom:34px;}
   .section-head .eyebrow{
-    font-size:.75rem;color:var(--amber);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;font-weight:700;
+    font-size:.78rem;color:var(--coral-strong);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;font-weight:700;
   }
-  .section-head h2{font-size:clamp(1.4rem,3vw,2rem);font-weight:800;text-transform:uppercase;letter-spacing:-.01em;}
-  .section-head p{color:var(--text-dim);max-width:560px;margin-top:10px;font-size:.9rem;}
+  .section-head h2{font-size:clamp(1.4rem,3vw,2rem);font-weight:800;letter-spacing:-.01em;}
+  .section-head p{color:var(--text-dim);max-width:580px;margin-top:10px;font-size:.92rem;}
 
   .hyperframes{
     display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
-    gap:2px;background:var(--line);border:2px solid var(--line);
+    gap:20px;
   }
   .hframe{
-    background:var(--panel);padding:22px;
+    background:var(--clay);padding:26px;border-radius:24px;
+    box-shadow:7px 7px 15px var(--shadow-dark), -6px -6px 13px var(--shadow-light);
   }
   .hframe .num{
-    font-size:.75rem;color:var(--amber);font-weight:700;display:block;margin-bottom:12px;
+    font-size:.78rem;color:var(--coral-strong);font-weight:800;display:block;margin-bottom:12px;
   }
-  .hframe h3{font-size:1rem;font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:.02em;}
-  .hframe p{color:var(--text-dim);font-size:.85rem;}
-  .hframe code{color:var(--text);background:#1e1e1e;padding:1px 4px;}
+  .hframe h3{font-size:1.05rem;font-weight:700;margin-bottom:8px;}
+  .hframe p{color:var(--text-dim);font-size:.88rem;}
+  .hframe code{color:var(--text);background:rgba(0,0,0,.25);padding:2px 6px;border-radius:6px;}
 
   .flow{
-    display:grid;grid-template-columns:repeat(4,1fr);gap:2px;
-    background:var(--line);border:2px solid var(--line);
+    display:grid;grid-template-columns:repeat(4,1fr);gap:16px;
   }
-  .flow-step{background:var(--panel);padding:18px;font-size:.82rem;}
-  .flow-step .n{color:var(--amber);font-weight:700;display:block;margin-bottom:6px;}
+  .flow-step{
+    background:var(--clay);padding:18px;font-size:.85rem;font-weight:600;text-align:center;border-radius:20px;
+    box-shadow:6px 6px 13px var(--shadow-dark), -5px -5px 11px var(--shadow-light);
+  }
+  .flow-step .n{color:var(--coral-strong);font-weight:800;display:block;margin-bottom:6px;font-size:.8rem;}
 
-  .stack-table{width:100%;border-collapse:collapse;font-size:.85rem;}
+  .stack-table{width:100%;border-collapse:separate;border-spacing:0 10px;font-size:.88rem;}
   .stack-table th, .stack-table td{
-    text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);
+    text-align:left;padding:14px 18px;
   }
-  .stack-table th{color:var(--text-dim);font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:2px solid var(--line);}
-  .stack-table td:first-child{color:var(--amber);white-space:nowrap;}
+  .stack-table thead th{color:var(--text-dim);font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:0 18px 8px;}
+  .stack-table tbody tr{background:var(--clay);box-shadow:5px 5px 11px var(--shadow-dark), -4px -4px 9px var(--shadow-light);}
+  .stack-table tbody tr td:first-child{border-radius:16px 0 0 16px;color:var(--coral-strong);font-weight:700;white-space:nowrap;}
+  .stack-table tbody tr td:last-child{border-radius:0 16px 16px 0;color:var(--text-dim);}
 
   .code-block{
-    background:var(--panel);border:2px solid var(--line);
-    padding:18px 20px;font-size:.85rem;overflow-x:auto;position:relative;
+    background:var(--clay);border-radius:22px;
+    padding:20px 22px;font-family:var(--mono);font-size:.85rem;overflow-x:auto;position:relative;
+    box-shadow:7px 7px 15px var(--shadow-dark), -6px -6px 13px var(--shadow-light);
   }
   .code-block .copy{
-    position:absolute;top:10px;right:10px;background:transparent;color:var(--text-dim);
-    border:1px solid var(--line);padding:5px 10px;font-size:.7rem;cursor:pointer;
-    font-family:var(--mono);text-transform:uppercase;letter-spacing:.04em;
+    position:absolute;top:14px;right:14px;background:var(--bg);color:var(--text-dim);
+    border:none;padding:7px 14px;font-size:.72rem;cursor:pointer;border-radius:999px;
+    font-family:var(--sans);font-weight:700;
+    box-shadow:3px 3px 7px var(--shadow-dark), -2px -2px 6px var(--shadow-light);
   }
-  .code-block .copy:hover{border-color:var(--amber);color:var(--amber);}
+  .code-block .copy:hover{color:var(--coral-strong);}
   .code-block .comment{color:var(--text-dim);}
-  .code-block .cmd{color:var(--amber);}
+  .code-block .cmd{color:var(--mint);}
   .code-block div{white-space:pre-wrap;word-break:break-all;}
 
-  footer{padding:32px 0;text-align:center;color:var(--text-dim);font-size:.78rem;}
+  footer{padding:40px 0;text-align:center;color:var(--text-dim);font-size:.82rem;}
 
   @media (max-width:640px){
     nav ul{display:none;}
@@ -149,10 +170,9 @@
 </head>
 <body>
 
-<div class="stripe"></div>
 <nav>
   <div class="wrap">
-    <div class="brand">claude<span class="tag">-</span>crew</div>
+    <div class="brand">claude<span class="dot">-</span>crew</div>
     <ul>
       <li><a href="#what">What you get</a></li>
       <li><a href="#crew">Crew</a></li>
@@ -166,7 +186,7 @@
 <header class="hero">
   <div class="wrap">
     <div class="kicker">MIT Licensed / Claude Code Starter Kit</div>
-    <h1>Clone it. Run it.<br>Ship with a <span class="amber">crew</span>.</h1>
+    <h1>Clone it. Run it.<br>Ship with a <span class="accent">crew</span>.</h1>
     <p class="subtitle">An opinionated Claude Code starter kit, plus a crew system that spawns isolated Claude Code workers into their own git worktrees to ship tasks in parallel.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="#install">Get started</a>
