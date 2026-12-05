@@ -298,3 +298,14 @@ hc backend; skip its 260-script, 8-harness breadth.
 ## Open questions
 
 None blocking. Phase 1 starts on your go.
+
+## Phase 5: additions from public research (2026-12-05)
+
+Sources: Cline Kanban (live card line), Composio Agent Orchestrator (CI on board), Baton/Vibe Kanban (worktree per ticket, already ours), community cost hooks.
+
+| Addition | Where | Test |
+|---|---|---|
+| Live card + API-equiv cost | `lib/usage.py`, watcher writes `tasks/<id>/live.json`, board + `crew-status`, cost in outcome log | `tests/test-overlap.sh` |
+| Overlap/conflict check (`git merge-tree`) | `lib/overlap.sh`, board, `crew-status`, `crew-land` note | same |
+| CI on review cards, land refuses red CI (`--ignore-ci`) | `board.py ci_of`, `crew-land` | same (gh stub) |
+| Per-attempt `budget_usd` stop | `crew-watch` | same (tmux stub) |

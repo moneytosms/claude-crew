@@ -4,14 +4,28 @@ set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/state.sh"
 source "$CREW_ROOT/lib/dispatch.sh"
+source "$CREW_ROOT/lib/worktree.sh"
+source "$CREW_ROOT/lib/overlap.sh"
 crew_state_init
 ALL=${1:-}
 TAB=$(printf '\t')
 
 echo "== tasks${ALL:+ (all)} =="
 ROWS=$(jq -r --arg all "$ALL" '.[] | select($all != "" or (.status != "landed" and .status != "abandoned"))
-  | "\(.status)\t\(.slug)\t\(.model // "?")#\(.attempt // 1)\t\(.backend)\t\(.target)\t\(.branch)\t\(.updated_at)"' "$CREW_BACKLOG")
-if [ -z "$ROWS" ]; then echo "(none open; crew-status --all shows closed ones)"; else printf 'STATUS\tSLUG\tMODEL#TRY\tBACKEND\tTARGET\tBRANCH\tUPDATED\n%s\n' "$ROWS" | column -t -s "$TAB"; fi
+  | "\(.status)\t\(.slug)\t\(.model // "?")#\(.attempt // 1)\t\(.backend)\t\(.target)\t\(.branch)\t\(.updated_at)\t\(.id)"' "$CREW_BACKLOG" |
+  while IFS="$TAB" read -r st sl mo be ta br up id; do
+    c=$(jq -r 'if .cost == null then "-" else "$\(.cost * 100 | round / 100)" end' "$(crew_task_dir "$id")/live.json" 2>/dev/null || echo -)
+    [ "$st" = in-flight ] || c=-
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$st" "$sl" "$mo" "$c" "$be" "$ta" "$br" "$up"
+  done)
+if [ -z "$ROWS" ]; then echo "(none open; crew-status --all shows closed ones)"; else printf 'STATUS\tSLUG\tMODEL#TRY\tLIVE$\tBACKEND\tTARGET\tBRANCH\tUPDATED\n%s\n' "$ROWS" | column -t -s "$TAB"; fi
+
+echo
+echo "== overlapping branches =="
+OV=$(crew_overlaps)
+if [ -z "$OV" ]; then echo "(none: no two open branches touch the same file)"
+else printf '%s\n' "$OV" | awk -F"$TAB" -v OFS="$TAB" '{print $4, $1" + "$2, $3}' | column -t -s "$TAB"
+  echo "next: land one, then crew-send the other to rebase on it"; fi
 
 echo
 echo "== pending wake events =="
@@ -33,8 +47,9 @@ else
   jq -rs --argjson rate "$RATE" '
     [.[] | select(.outcome != null)] | group_by([.model, (.label // "")])[]
     | {m: .[0].model, l: (.[0].label // "-"), n: length, fail: ([.[] | select(.outcome != "DONE")] | length),
-       tin: (map(.tokens_in // 0) | add), tout: (map(.tokens_out // 0) | add)}
-    | "\(.m)\t\(.l)\t\(.n) runs\t\(.fail) not done\t\(.tin) in / \(.tout) out tok"
+       tin: (map(.tokens_in // 0) | add), tout: (map(.tokens_out // 0) | add), usd: (map(.cost_usd // 0) | add)}
+    | "\(.m)\t\(.l)\t\(.n) runs\t\(.fail) not done\t\(.tin) in / \(.tout) out tok\t$\(.usd * 100 | round / 100)"
       + (if .m == "haiku" and .n >= 3 and (.fail / .n) > $rate then "\tFLAG: start label \(.l) on sonnet in .crew/dispatch.json" else "" end)' "$LOG" \
     | column -t -s "$TAB"
+  jq -rs '"total: $\(map(.cost_usd // 0) | add * 100 | round / 100) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
 fi

@@ -24,27 +24,17 @@ case "$LINE" in
 esac
 REASON=$(printf '%s' "$LINE" | sed -E 's/^CREW_[A-Z]+:? ?//')
 
-# Token totals for this session from its transcript (input counts cached reads/writes too).
-TOKENS=$(python3 - "$(jq -r '.transcript_path // ""' <<<"$INPUT")" <<'PY'
-import json, sys
-i = o = 0
-try:
-    for line in open(sys.argv[1]):
-        try: u = json.loads(line).get("message", {}).get("usage") or {}
-        except Exception: continue
-        i += u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
-        o += u.get("output_tokens", 0)
-except Exception: pass
-print(i, o)
-PY
-)
-read -r TIN TOUT <<<"${TOKENS:-0 0}"
+# Token totals and API-equivalent cost for this session (input counts cached reads/writes too).
+PLUGIN=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
+source "$PLUGIN/lib/dispatch.sh"
+U=$(python3 "$PLUGIN/lib/usage.py" "$(jq -r '.transcript_path // ""' <<<"$INPUT")" "$MODEL" "$(crew_dispatch_file)")
+TIN=$(jq '.in + .cache_read + .cache_write' <<<"$U"); TOUT=$(jq .out <<<"$U"); COST=$(jq .cost <<<"$U")
 
 ENTRY=$(crew_backlog_get "$ID")
 crew_backlog_set_status "$ID" "$STATUS"
 crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg m "$MODEL" --arg o "$OUTCOME" --arg r "$REASON" \
   --arg label "$(jq -r '.label // ""' <<<"$ENTRY")" --arg size "$(jq -r '.size // ""' <<<"$ENTRY")" \
-  --argjson a "$(jq -r '.attempt // 1' <<<"$ENTRY")" --argjson ti "${TIN:-0}" --argjson to "${TOUT:-0}" \
-  '{id:$id, slug:$slug, model:$m, attempt:$a, label:$label, size:$size, outcome:$o, reason:$r, tokens_in:$ti, tokens_out:$to}')"
+  --argjson a "$(jq -r '.attempt // 1' <<<"$ENTRY")" --argjson ti "${TIN:-0}" --argjson to "${TOUT:-0}" --argjson cost "${COST:-null}" \
+  '{id:$id, slug:$slug, model:$m, attempt:$a, label:$label, size:$size, outcome:$o, reason:$r, tokens_in:$ti, tokens_out:$to, cost_usd:$cost}')"
 crew_wake_write "$ID" signal "worker reported $OUTCOME${REASON:+: $REASON}"
 exit 0

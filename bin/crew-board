@@ -6,6 +6,8 @@
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/state.sh"
+source "$CREW_ROOT/lib/worktree.sh"
+source "$CREW_ROOT/lib/overlap.sh"
 OPEN=""; QUIET=""; TRACKER=auto
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -23,6 +25,7 @@ if [ "$TRACKER" = auto ]; then
   else TRACKER=none; fi
 fi
 OUT="$ROOT/.crew/board.html"
+crew_overlaps >"$CREW_STATE_DIR/overlaps.tsv" 2>/dev/null || : >"$CREW_STATE_DIR/overlaps.tsv"
 python3 "$CREW_ROOT/lib/board.py" "$ROOT" "$CREW_STATE_DIR" "$TRACKER" >"$OUT.tmp" && mv "$OUT.tmp" "$OUT" || { rm -f "$OUT.tmp"; echo "crew-board: render failed" >&2; exit 1; }
 [ -n "$QUIET" ] || echo "board: $OUT ($TRACKER tracker)"
 if [ -n "$OPEN" ]; then

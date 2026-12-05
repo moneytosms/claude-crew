@@ -40,10 +40,10 @@ crew-init
 | Part | What |
 |---|---|
 | Workers | Each ticket gets an interactive `claude` in its own worktree (`.crew/worktrees/<slug>`), in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. |
-| Routing | `dispatch.json`: haiku by default, `size l` to sonnet, `label spec` to opus. `crew-run --escalate` moves a failed ticket one rung up in the same worktree, with the failure in its brief. `crew-status` flags labels haiku keeps failing. |
+| Routing | `dispatch.json`: haiku by default, `size l` to sonnet, `label spec` to opus. A per-attempt `budget_usd` stops runaway workers. `crew-run --escalate` moves a failed ticket one rung up in the same worktree, with the failure in its brief. `crew-status` flags labels haiku keeps failing. |
 | Events | A worker's Stop hook reports `DONE` / `BLOCKED` / `FAILED` with token totals. A zero-token watcher catches permission prompts, crashes and stalls. Your next turn starts with the most urgent one. |
-| Landing | `crew-land` refuses a dirty worktree, a failed push, a missing PR or a failed merge. The reviewer (sonnet) judges the diff against the ticket; failures become lessons in later briefs. |
-| View | `/crew:board`: local page of tickets joined with workers, six columns, refreshes itself. A band above the prompt: `⛭ crew · 2 working (haiku) · 1 need you`, plus a toast when a worker finishes. |
+| Landing | `crew-land` refuses a dirty worktree, a failed push, a missing PR, red CI or a failed merge, and warns when another open branch touches the same files. The reviewer (sonnet) judges the diff against the ticket; failures become lessons in later briefs. |
+| View | `/crew:board`: local page of tickets joined with workers, six columns, each running card showing the worker's latest line and cost so far. A band above the prompt: `⛭ crew · 2 working (haiku) · 1 need you`, plus a toast when a worker finishes. |
 | Offload | `/crew:offload`: read-only questions to opencode, agy (Antigravity) or codex, with timeout, secret refusal and a truncation hint. |
 | Guards | `git-guard` (force-push, `reset --hard`, `clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons; no deny lists. |
 | Checkpoints | Compaction at 200k keeps files, commands, open questions and next step. At 85% of the 5h or 7d usage window you are made to `/crew:checkpoint` first. |

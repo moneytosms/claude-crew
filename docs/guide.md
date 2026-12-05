@@ -81,9 +81,9 @@ Other views:
 
 | View | What |
 |---|---|
-| `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Refreshes every 10s; rewritten on every crew change. Three palettes (workshop, terminal, concrete), saved in the browser. |
+| `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Running cards show the worker's latest screen line and its cost so far; review cards show the PR's CI state; any card whose branch touches the same files as another open branch says so (`overlaps` or `CONFLICTS`). The header totals the API-equivalent spend. Refreshes every 10s; rewritten on every crew change. Three palettes (workshop, terminal, concrete), saved in the browser. |
 | Band | One line above the prompt in every session of the project, and a toast when a worker finishes, blocks or fails. Shipped as a mod in the plugin; appears after `/reload-plugins` or a restart. |
-| `/crew:status` | Open tasks (model and attempt), pending events, outcomes per model and label with token totals. `crew-status --all` includes closed tasks. |
+| `/crew:status` | Open tasks (model, attempt, live cost), pending events, overlapping branches, outcomes per model and label with tokens and cost, and the total. `crew-status --all` includes closed tasks. |
 | `hc attach <t>` | Jump into one worker's terminal from any shell. |
 
 ## Events and what to do
@@ -99,6 +99,7 @@ Events reach the orchestrator by themselves: the worker's Stop hook and the watc
 | waiting on a permission prompt | watcher (hc `blocked`) | open its tab and answer it; `crew-send` cannot type into a prompt |
 | exited without an outcome | watcher | look at its tab; escalate or abandon |
 | stale (no screen or commit change for 15 min) | watcher | look at its tab; `crew-send` or escalate |
+| over budget | watcher | the worker was stopped, worktree kept; `crew-run --escalate`, or raise `budget_usd` |
 
 **Turn-end guard:** if tasks are in flight and `crew-watch` is not running, the orchestrator cannot end its turn once without being told to run `crew-watch --bg`. The watcher costs no tokens and exits by itself after two idle polls.
 
@@ -116,7 +117,9 @@ Routing lives in `dispatch.json`: the plugin's `templates/dispatch.json`, or you
   ],
   "ladder": ["haiku", "sonnet", "opus"],
   "permission_mode": "auto",
-  "flag_failure_rate": 0.3
+  "flag_failure_rate": 0.3,
+  "budget_usd": 3,
+  "prices": { "haiku": { "in": 0.10, "out": 0.50, "cache_read": 0.01, "cache_write": 0.125 }, "sonnet": { ... }, "opus": { ... } }
 }
 ```
 
@@ -126,6 +129,8 @@ Haiku first, escalate on evidence:
 
 - `crew-run --escalate <slug> ["<note>"]` kills the worker, appends attempt N with the last outcome and your note to the brief, and relaunches the **same worktree** on the next model in `ladder`. The branch keeps the earlier attempt's commits.
 - Every outcome is logged with model, label, size and tokens. `crew-status` prints a `FLAG` when haiku fails more than `flag_failure_rate` of 3 or more runs on a label: add a rule so that label starts on sonnet.
+- **Cost:** `prices` (USD per million tokens, API list prices) turn each worker's transcript into an API-equivalent estimate: live on the board and in `crew-status`, and logged with every outcome. On a subscription you pay the plan; the number is for comparing models and tickets.
+- **Budget:** the watcher stops any worker whose estimate passes `budget_usd` for its attempt, keeps the worktree, and reports `FAILED: over budget`. `null` turns it off.
 - `env.CLAUDE_CODE_SUBAGENT_MODEL=haiku` (from `crew-init`) makes any subagent without a model run on haiku.
 
 ## Landing
@@ -137,8 +142,10 @@ Haiku first, escalate on evidence:
 | Case | Refused when |
 |---|---|
 | any | the worktree has uncommitted changes (ask the worker to commit) |
-| `direct-pr` | `git push` fails, or no PR exists and `gh pr create --fill` fails |
+| `direct-pr` | `git push` fails, or no PR exists and `gh pr create --fill` fails, or the PR is open and its checks are failing (`--ignore-ci` to override) |
 | `local-only` | `--merge` not given, or the fast-forward merge fails |
+
+Before landing, `crew-land` notes any other open branch that touches the same files, and whether merging both would conflict, with the `crew-send <other> "rebase on <branch>"` to run next.
 
 `crew-land <slug> --abandon` drops a task: uncommitted edits are discarded, the branch and its commits are kept unless already merged.
 
@@ -194,8 +201,10 @@ All in the project, never in the plugin.
 | Path | What |
 |---|---|
 | `.crew/state/backlog.json` | tasks: slug, branch, worktree, backend, terminal, model, attempt, status |
-| `.crew/state/log.jsonl` | one line per start, outcome (with tokens), escalation, land, offload |
+| `.crew/state/log.jsonl` | one line per start, outcome (with tokens and cost), escalation, land, offload |
 | `.crew/state/tasks/<id>/brief.md` | the worker's brief |
+| `.crew/state/tasks/<id>/live.json`, `ci.json` | the worker's last screen line and cost; PR check cache |
+| `.crew/state/overlaps.tsv` | open branches touching the same files |
 | `.crew/state/wake-queue/` | pending events |
 | `.crew/worktrees/<slug>/` | worker worktrees (`.crew-task` marks them) |
 | `.crew/board.html` | the board |

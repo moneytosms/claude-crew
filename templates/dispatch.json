@@ -1,11 +1,52 @@
 {
-  "default": { "model": "haiku", "effort": "medium" },
+  "default": {
+    "model": "haiku",
+    "effort": "medium"
+  },
   "rules": [
-    { "label": "spec", "model": "opus", "effort": "high" },
-    { "label": "architecture", "model": "opus", "effort": "high" },
-    { "size": "l", "model": "sonnet", "effort": "medium" }
+    {
+      "label": "spec",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "label": "architecture",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "size": "l",
+      "model": "sonnet",
+      "effort": "medium"
+    }
   ],
-  "ladder": ["haiku", "sonnet", "opus"],
+  "ladder": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
   "permission_mode": "auto",
-  "flag_failure_rate": 0.3
+  "flag_failure_rate": 0.3,
+  "budget_usd": 3,
+  "prices": {
+    "_note": "USD per million tokens, API list prices (platform.claude.com/docs/en/about-claude/pricing, 2026-12). Estimates only; on a subscription you pay the plan, not these.",
+    "haiku": {
+      "in": 0.1,
+      "out": 0.5,
+      "cache_read": 0.01,
+      "cache_write": 0.125
+    },
+    "sonnet": {
+      "in": 2,
+      "out": 10,
+      "cache_read": 0.1,
+      "cache_write": 2.5
+    },
+    "opus": {
+      "in": 4,
+      "out": 20,
+      "cache_read": 0.2,
+      "cache_write": 5
+    }
+  }
 }

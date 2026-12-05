@@ -23,6 +23,35 @@ for p in glob.glob(f"{state}/wake-queue/*.json"):
     e = load(p, {})
     events[e.get("task_id")] = e
 
+overlaps = {}
+try:
+    for l in open(f"{state}/overlaps.tsv"):
+        a, b, files, kind = l.rstrip("\n").split("\t")
+        overlaps.setdefault(a, []).append((b, files, kind))
+        overlaps.setdefault(b, []).append((a, files, kind))
+except Exception:
+    pass
+
+def ci_of(task):
+    """PR check summary for a direct-pr task in review; cached 120s per task."""
+    if task.get("delivery_mode") != "direct-pr":
+        return ""
+    cache = f"{state}/tasks/{task['id']}/ci.json"
+    if not os.path.exists(cache) or time.time() - os.path.getmtime(cache) > 120:
+        try:
+            r = subprocess.run(["gh", "pr", "checks", task["branch"], "--json", "bucket"], cwd=root,
+                               capture_output=True, text=True, timeout=20)
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            with open(cache, "w") as f:
+                f.write(r.stdout if r.stdout.strip().startswith("[") else "[]")
+        except Exception:
+            return ""
+    b = {c.get("bucket") for c in load(cache, [])}
+    return "CI failing" if "fail" in b else "CI running" if "pending" in b else "CI green" if b else ""
+
+def money(c):
+    return f"${c:.2f}" if isinstance(c, (int, float)) else ""
+
 # ---- tickets: {id, ref, title, status, blocked_by, done, url}
 def local_tickets():
     out = []
@@ -101,7 +130,13 @@ for task in reversed(tasks):
     title = t["title"] if t else task.get("task", task["slug"])[:90]
     sub = f'{task["slug"]} · {task.get("model", "?")}#{task.get("attempt", 1)} · {task.get("target", "")}'
     ev = events.get(task["id"])
-    meta = (ev or {}).get("reason", "") or age(task.get("updated_at", ""))
+    live = load(f"{state}/tasks/{task['id']}/live.json", {})
+    if live.get("cost") is not None:
+        sub += " · " + money(live["cost"])
+    meta = (ev or {}).get("reason", "") or live.get("line", "") or age(task.get("updated_at", ""))
+    ov = "".join(f" · {'CONFLICTS' if kind == 'conflict' else 'overlaps'} with {other}: {files[:80]}"
+                 for other, files, kind in overlaps.get(task["slug"], []))
+    meta += ov
     href = t["url"] if t else ""
     s = task["status"]
     if s == "in-flight" and not (ev and ev.get("class") in ("signal", "stale")):
@@ -109,7 +144,9 @@ for task in reversed(tasks):
     elif s in ("in-flight", "blocked", "failed"):
         cols["you"].append(card(title, sub, meta or s, href, "you"))
     elif s == "review":
-        cols["review"].append(card(title, sub, "ready to land: /crew:land " + task["slug"], href, "rev"))
+        ci = ci_of(task)
+        cols["review"].append(card(title, sub, " · ".join(x for x in (ci, "ready to land: /crew:land " + task["slug"]) if x) + ov, href,
+                                   "rev you" if ci == "CI failing" else "rev"))
     elif s == "landed" and len(cols["done"]) < 12:
         cols["done"].append(card(title, sub, "landed " + age(task.get("updated_at", "")) + " ago", href, "done"))
 
@@ -134,6 +171,10 @@ for l in runs:
     m[0] += 1
     m[1] += l["outcome"] == "DONE"
 stats = " · ".join(f"{m} {d}/{n} done" for m, (n, d) in sorted(by_model.items())) or "no finished runs yet"
+spent = sum(l.get("cost_usd") or 0 for l in runs) + sum(
+    load(f"{state}/tasks/{t['id']}/live.json", {}).get("cost") or 0 for t in tasks if t["status"] == "in-flight")
+if spent:
+    stats += f" · ≈{money(spent)} API-equiv"
 roster = " · ".join(x for x in [
     f"{len(cols['running'])} working" if cols["running"] else "",
     f"{len(cols['you'])} need you" if cols["you"] else "",

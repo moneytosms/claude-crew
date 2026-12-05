@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# crew-land <slug> [--merge] [--abandon]
+# crew-land <slug> [--merge] [--abandon] [--ignore-ci]
 # Land a finished task, then close its terminal and remove its worktree. Refuses whenever work could be lost:
 #   direct-pr : branch must push cleanly and have an open or merged PR (creates one with --fill if missing).
+#               An open PR whose checks are failing is refused (--ignore-ci to override).
 #   local-only: needs --merge, then a fast-forward merge into the main checkout's branch must succeed.
 #   --abandon : drop the task without landing. Uncommitted edits in the worktree are discarded,
 #               but the branch and its commits are always kept.
@@ -9,17 +10,19 @@ set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/worktree.sh"
 source "$CREW_ROOT/lib/state.sh"
+source "$CREW_ROOT/lib/overlap.sh"
 refuse() { echo "refused: $*" >&2; exit 1; }
 
-SLUG=""; MERGE=""; ABANDON=""
+SLUG=""; MERGE=""; ABANDON=""; IGNORE_CI=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --merge) MERGE=1; shift ;;
     --abandon) ABANDON=1; shift ;;
+    --ignore-ci) IGNORE_CI=1; shift ;;
     *) SLUG=$1; shift ;;
   esac
 done
-[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon]" >&2; exit 1; }
+[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon] [--ignore-ci]" >&2; exit 1; }
 
 crew_assert_main_checkout || exit 1
 ENTRY=$(crew_backlog_get_by_slug "$SLUG")
@@ -36,6 +39,12 @@ if [ -d "$WT" ]; then
   fi
 fi
 
+OV=$(crew_overlaps "$SLUG")
+[ -z "$OV" ] || printf '%s\n' "$OV" | while IFS=$'\t' read -r a b files kind; do
+  other=$a; [ "$other" = "$SLUG" ] && other=$b
+  echo "note: $other also changes $files ($kind); after this lands: crew-send $other \"rebase on $(git -C "$ROOT" branch --show-current)\"" >&2
+done
+
 if [ -n "$ABANDON" ]; then
   NEW=abandoned
 else
@@ -44,6 +53,9 @@ else
     direct-pr)
       git -C "$ROOT" push -u origin "$BRANCH" >&2 || refuse "git push of '$BRANCH' failed; nothing was removed"
       state=$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)
+      if [ "$state" = OPEN ] && [ -z "$IGNORE_CI" ] && gh pr checks "$BRANCH" --json bucket --jq '.[].bucket' 2>/dev/null | grep -qx fail; then
+        refuse "CI is failing on the PR for '$BRANCH'. crew-send $SLUG \"fix the failing checks\", or --ignore-ci; nothing was removed"
+      fi
       if [ "$state" != OPEN ] && [ "$state" != MERGED ]; then
         gh pr create --fill --head "$BRANCH" >&2 || refuse "no PR for '$BRANCH' and 'gh pr create' failed; nothing was removed"
       fi

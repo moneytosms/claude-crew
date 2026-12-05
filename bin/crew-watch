@@ -6,6 +6,7 @@ set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/state.sh"
 source "$CREW_ROOT/lib/wake.sh"
+source "$CREW_ROOT/lib/dispatch.sh"
 
 CREW_POLL_INTERVAL="${CREW_POLL_INTERVAL:-30}"
 PIDFILE="$CREW_STATE_DIR/watch.pid"
@@ -51,6 +52,25 @@ while true; do
     task_dir=$(crew_task_dir "$id"); mkdir -p "$task_dir"
     result=$(crew_wake_classify "$task_dir" "$state" "$capture" "$(jq -r .worktree_path <<<"$entry")")
     class=${result%% *}; reason=${result#* }; [ "$class" != "$reason" ] || reason=""
+    wt=$(jq -r .worktree_path <<<"$entry"); model=$(jq -r '.model // ""' <<<"$entry")
+    # live card for the board: last screen line above the input box + cost so far
+    usage=$(python3 "$CREW_ROOT/lib/usage.py" "$wt" "$model" "$(crew_dispatch_file)" 2>/dev/null || echo '{}')
+    line=$(printf '%s\n' "$capture" | sed -e :a -e '$d;N;2,12ba' -e 'P;D' | sed 's/[[:space:]]*$//' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-120)
+    jq -n --arg line "$line" --argjson u "$usage" '{line:$line, cost:$u.cost, tokens:(($u.in // 0) + ($u.cache_read // 0) + ($u.cache_write // 0) + ($u.out // 0))}' \
+      >"$task_dir/live.json" 2>/dev/null
+    budget=$(crew_dispatch_get budget_usd null)
+    cost=$(jq -r '.cost // 0' <<<"$usage")
+    if [ "$budget" != null ] && awk -v c="$cost" -v b="$budget" 'BEGIN{exit !(c > b)}'; then
+      crew_backend_kill "$target" 2>/dev/null || true
+      crew_backlog_set_status "$id" failed
+      reason="over budget: \$$cost > \$$budget (budget_usd in dispatch.json); worktree kept"
+      crew_log_event "$(jq -n --arg id "$id" --arg slug "$(jq -r .slug <<<"$entry")" --arg m "$model" --arg r "$reason" \
+        --argjson a "$(jq -r '.attempt // 1' <<<"$entry")" --argjson c "$cost" --arg label "$(jq -r '.label // ""' <<<"$entry")" \
+        '{id:$id, slug:$slug, label:$label, model:$m, attempt:$a, outcome:"FAILED", reason:$r, cost_usd:$c}')"
+      printf '[%s] signal: %s\n' "$(date -u +%FT%TZ)" "$reason" >>"$task_dir/log.txt"
+      crew_wake_write "$id" signal "$reason"
+      continue
+    fi
     case "$class" in
       signal|stale)
         # same event twice in a row is not news
