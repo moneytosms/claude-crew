@@ -27,11 +27,11 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 // Sidebar: "Start here" for top-level docs, then one group per folder
 // (adr/foo -> "Adr"). Reading order inside a group is by file name; prefix
 // files with numbers (0001-...) to control it.
-const GROUPS: Record<string, string> = { usage: "Start here", manual: "Start here", hooks: "Reference", route: "Background", audit: "Background" };
+const GROUPS: Record<string, string> = { manual: "Start here", hooks: "Reference", route: "Background", audit: "Background" };
 const groupOf = (id: string) => GROUPS[id] ?? (id.includes("/") ? id.split("/")[0] : "Reference");
 const label = (g: string) => g === "Start here" ? g : g.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
 // reading order: manual, then how-to, then the rest by name
-const rank = (id: string) => ["usage", "manual", "route"].indexOf(id) >>> 0;
+const rank = (id: string) => ["manual", "route"].indexOf(id) >>> 0;
 const ORDER = ["Start here", "Reference", "Background"];
 const names = [...new Set(all.map((e) => groupOf(e.id)))].sort((x, y) => ((ORDER.indexOf(x) >>> 0) - (ORDER.indexOf(y) >>> 0)) || x.localeCompare(y));
 const groups = names.map((g) => ({

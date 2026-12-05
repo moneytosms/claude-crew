@@ -1,25 +1,42 @@
 # claude-crew guide
 
-One way to do each thing. Your main Claude Code session is the **orchestrator**: it slices work into tickets, dispatches workers, answers them, and lands their work. Workers implement. The tracker is the truth; the board is a view of it.
+Everything in one place, in the order you will need it: install, set up a project, run your first tickets, land them, and push the finished project. The reference sections at the end cover every setting and file.
 
-New here? Read [How to use claude-crew](usage.md) first: how the parts fit and the day-to-day loop. This page is the reference.
+The short version: you shape the work, crew runs it, you land it. Your main Claude Code session never writes feature code itself; it writes tickets, dispatches workers, answers them and lands their work.
 
-- [Setup](#setup)
-- [Tickets](#tickets)
-- [Running workers](#running-workers)
-- [Seeing workers](#seeing-workers)
-- [Events and what to do](#events-and-what-to-do)
-- [Routing and escalation](#routing-and-escalation)
-- [Landing](#landing)
-- [Offload](#offload)
-- [Checkpoints and usage](#checkpoints-and-usage)
-- [Guards](#guards)
-- [Configuration](#configuration)
-- [Files crew writes](#files-crew-writes)
-- [Platforms](#platforms)
-- [Troubleshooting](#troubleshooting)
+1. [How it works](#how-it-works)
+2. [Install](#install)
+3. [Running crew's commands](#running-crews-commands)
+4. [Set up a project](#set-up-a-project)
+5. [Shape the work into tickets](#shape-the-work-into-tickets)
+6. [Dispatch workers](#dispatch-workers)
+7. [Watch without interrupting](#watch-without-interrupting)
+8. [Answer events](#answer-events)
+9. [Land finished work](#land-finished-work)
+10. [Close out and push the project](#close-out-and-push-the-project)
+11. [Keep it cheap](#keep-it-cheap)
+12. Reference: [routing](#routing-and-escalation) · [offload](#offload) · [checkpoints](#checkpoints-and-usage) · [guards](#guards) · [configuration](#configuration) · [files](#files-crew-writes) · [platforms](#platforms) · [troubleshooting](#troubleshooting)
 
-## Setup
+## How it works
+
+Five parts, each doing one job:
+
+| Part | What it is | Where it lives |
+|---|---|---|
+| **Orchestrator** | Your main Claude session. The only one that talks to you and the only writer to the board. | your terminal |
+| **Tracker** | The tickets: local `.scratch/<feature>/issues/NN-*.md` files or GitHub issues, written by mattpocock-skills. The truth about what needs doing. | your repo or GitHub |
+| **Workers** | One interactive `claude` per ticket, in its own git worktree and branch, in a terminal you can watch: a Herdr tab with `hc`, else herdr or tmux. | `.crew/worktrees/<slug>/` |
+| **Signals** | The worker's Stop hook reports `DONE`, `BLOCKED` or `FAILED`. A watcher that costs no tokens catches permission prompts, crashes, stalls and spend. Both feed a queue the orchestrator reads at the end of its turn. | `.crew/state/wake-queue/` |
+| **Views** | The board (`.crew/board.html`), the band above your prompt, and `crew-status`. All read the same state. | `.crew/state/` |
+
+One ticket's life:
+
+1. `crew-run` picks a model from `dispatch.json`, makes a worktree and branch, writes a brief (the task, the ticket text, shared notes, lessons) into the worktree, and starts `claude` there.
+2. The worker implements, commits, and ends with one outcome line. Its Stop hook logs the outcome with tokens and cost.
+3. Your next turn starts with that event. `DONE` goes to `/crew:land`; anything else tells you what to run.
+4. `/crew:land` has `crew:reviewer` judge the diff against the ticket, then `crew-land` pushes and opens a PR, or merges, and only then removes the worktree and terminal.
+
+## Install
 
 ### Requirements
 
@@ -34,94 +51,212 @@ Claude Code, git, jq, python3, bash, and one terminal backend: **hc** (ships wit
 | gh | `brew install gh` | `sudo apt install gh` | `winget install GitHub.cli` |
 | opencode / agy / codex | `curl -fsSL https://opencode.ai/v2/install \| bash` · `curl -fsSL https://antigravity.google/cli/install.sh \| bash` · `npm install -g @openai/codex` | same | see each tool's site |
 
-### Install
+### The plugin
 
 ```sh
 claude plugin marketplace add moneytosms/claude-crew
 claude plugin install crew@claude-crew
 ```
 
-Then in each project, from a Claude Code session (the plugin's `bin/` is on the Bash tool's PATH), or from any terminal with `"$(cat ~/.claude/crew-root)/bin/crew-init"` after the first session:
+Then start `claude` once in any folder. The plugin's SessionStart hook writes the plugin's install path to `~/.claude/crew-root`, which the next section uses.
 
-```sh
-crew-init            # or: crew-init /path/to/project
+Updates: `claude plugin update crew@claude-crew`, or set `"autoUpdate": true` on the `claude-crew` marketplace entry in `~/.claude/settings.json`. Run `/reload-plugins` in open sessions afterwards.
+
+## Running crew's commands
+
+Crew has two kinds of commands, and they run in different places.
+
+| Kind | Examples | Where you type it |
+|---|---|---|
+| **Slash commands** | `/crew:run`, `/crew:land`, `/crew:board`, `/crew:status`, `/crew:ship` | the Claude Code prompt |
+| **Scripts** | `crew-init`, `crew-doctor`, `crew-status`, `crew-run`, `crew-send`, `crew-ask`, `crew-land`, `crew-board`, `crew-watch`, `crew-offload` | a shell |
+
+Typing a script name such as `crew-init` as a normal prompt does not run it: Claude reads it as a request and goes looking for what you meant. Typing it in a plain terminal gives `command not found` until you add it to your PATH. Use one of these:
+
+**1. Inside Claude Code, with `!`.** While the plugin is enabled its `bin/` folder is on the PATH of Claude Code's shell, so prefix the script with `!` at the prompt:
+
+```text
+! crew-init
+! crew-status
 ```
 
-It merges `templates/settings.json` into `.claude/settings.json` (your existing values win), gitignores `.crew/`, `.claude/state/` and `.claude/settings.local.json`, copies a `CLAUDE.md` template if you have none, and offers to install mattpocock-skills (asks on a terminal, otherwise prints the install command to run; never installs silently). Restart Claude Code in the project, then run `/setup-matt-pocock-skills` once.
+The output lands in the conversation, so Claude sees it too. You can also just ask Claude ("run crew-status") and it runs the script the same way.
 
-Fill the `## Stack` section of `CLAUDE.md`: workers and `/crew:ship` run its **Test** / **Lint** / **Build** lines, and the auto-format hook runs its **Format** line after every edit.
+**2. In your own terminal, once per shell.** Use the full path from the pointer file:
 
-`crew-doctor` checks dependencies for the backend crew will use.
+```sh
+"$(cat ~/.claude/crew-root)/bin/crew-init"
+```
 
-## Tickets
+**3. In your own terminal, everywhere (recommended).** Add crew's `bin/` to your PATH in your shell's startup file, then open a new terminal:
 
-Crew does not have its own ticket format. mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
+```sh
+# ~/.zshrc (zsh, the macOS default)
+[ -f ~/.claude/crew-root ] && export PATH="$(cat ~/.claude/crew-root)/bin:$PATH"
+```
+
+Other shells take the same line in their own file:
+
+| Shell | File | Line |
+|---|---|---|
+| zsh | `~/.zshrc` | the line above |
+| bash (Linux, WSL, Git Bash on Windows) | `~/.bashrc` | the line above |
+| fish | `~/.config/fish/config.fish` | `test -f ~/.claude/crew-root; and fish_add_path (cat ~/.claude/crew-root)/bin` |
+
+The line reads the pointer at every new shell, so it keeps working after plugin updates move the install. Check it with `command -v crew-init`.
+
+All scripts print what they did and what to run next. The rest of this guide writes scripts bare (`crew-status`); run them whichever way you set up.
+
+## Set up a project
+
+Do this once per repo, from the repo's root folder.
+
+1. **Init.** Run `crew-init` (or `! crew-init` inside Claude). It:
+   - merges crew's settings into `.claude/settings.json` (your existing values win),
+   - adds `.crew/`, `.claude/state/` and `.claude/settings.local.json` to `.gitignore`,
+   - copies a `CLAUDE.md` template if you have none,
+   - offers to install mattpocock-skills (asks in a terminal; inside Claude it prints the install command instead, and never installs silently).
+2. **Restart Claude Code** in the project so the new settings load.
+3. **Pick a tracker.** Run `/setup-matt-pocock-skills` once and choose local tickets (`.scratch/`) or GitHub issues.
+4. **Fill `## Stack` in `CLAUDE.md`.** Workers and `/crew:ship` run its **Test**, **Lint** and **Build** lines to check their work, and the auto-format hook runs its **Format** line after every edit. Leave a line empty and that check is skipped, so fill in every command your project has.
+5. **Check.** `crew-doctor` lists anything missing for the backend crew will use.
+6. **Commit the setup:** `.claude/settings.json`, `.gitignore`, `CLAUDE.md`.
+
+## Shape the work into tickets
+
+Talk the idea through with Claude until it is clear, then:
+
+- `/to-spec` turns the conversation into a spec.
+- `/to-tickets` slices the spec into tickets with acceptance criteria and `Blocked by:` lines.
+- `/triage` labels them. A ticket marked `ready-for-agent` whose blockers are done shows on the board's **Ready** column.
+
+Crew has no ticket format of its own. mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
 
 | Tracker | Where tickets live | Board reads |
 |---|---|---|
 | Local | `.scratch/<feature>/issues/NN-slug.md` with `Status:` and `Blocked by:` lines | the files |
 | GitHub | issues with `ready-for-agent` / `needs-triage` / ... labels | `gh issue list` (cached 120s) |
 
-Typical flow: `/to-spec` (idea to spec), `/to-tickets` (spec to tickets), `/triage` (label them). A ticket marked `ready-for-agent` whose blockers are done is on the **Ready** column of the board.
+If several tickets touch code nobody has explored, have `crew:scout` write what it finds to `.crew/notes.md` first. Every brief includes it, so workers stop re-exploring the same code.
 
-## Running workers
+**Small tickets with clear criteria are what make haiku good enough. Big vague tickets are what make you pay for opus.**
 
-`/crew:run` is the entry point: it slices the request into tickets if needed, writes shared exploration notes once with `crew:scout`, sizes each ticket, and calls:
+## Dispatch workers
+
+```text
+/crew:run <ticket, feature or spec>
+```
+
+It slices big asks with `/to-tickets`, sizes and labels each ticket, and starts one worker per unblocked ticket by calling:
 
 ```sh
 crew-run <slug> "<ticket ref + one-line goal>" --size s|m|l --label <label> [--delivery direct-pr|local-only]
 ```
 
-What happens:
+What happens per ticket:
 
-1. A worktree at `.crew/worktrees/<slug>` on branch `crew/<slug>` (inside the repo, so the repo's folder trust covers it; excluded from git status).
-2. A brief at `.crew/state/tasks/<id>/brief.md`, copied into the worktree as `.crew-brief.md` so the worker never reads outside it: the task, the full text of any local ticket file it names, `.crew/notes.md`, the last 20 lines of `.crew/lessons.md`, the done criteria, and the required last line (`CREW_DONE`, `CREW_BLOCKED: <question>`, `CREW_FAILED: <why>`).
-3. An interactive `claude --model <routed> --effort <routed> --permission-mode auto -n crew-<slug> "Read .crew-brief.md ..."` in a new terminal on the backend.
-4. A backlog entry, a `start` line in `log.jsonl`, and `crew-watch` started if it is not running.
+1. A worktree at `.crew/worktrees/<slug>` on branch `crew/<slug>` (inside the repo, so its folder trust covers it; excluded from git status).
+2. A brief at `.crew/state/tasks/<id>/brief.md`, copied into the worktree as `.crew-brief.md`: the task, the full text of any local ticket it names, `.crew/notes.md`, the last 20 lines of `.crew/lessons.md`, the done criteria, and the required last line (`CREW_DONE`, `CREW_BLOCKED: <question>`, `CREW_FAILED: <why>`).
+3. An interactive `claude` on the routed model, in auto permission mode, in a new terminal: a tab in the Herdr app under the `crew-<repo>` space.
+4. `crew-watch` starts if it is not running, and exits by itself when nothing is.
 
-Delivery: `direct-pr` (default) means the worker pushes and opens a PR; `local-only` means it only commits, and you merge with `crew-land --merge`.
+Models: haiku by default, `size l` to sonnet, `spec` and `architecture` labels to opus (see [routing](#routing-and-escalation)).
 
-Workers run in `auto` permission mode: Claude Code's classifier approves routine commands such as running tests, and crew's guards still block destructive ones. With `acceptEdits` a worker stalls on its first test run. Change it with `permission_mode` in `.crew/dispatch.json`.
+Delivery: `direct-pr` (default) means the worker pushes and opens a PR; `local-only` means it only commits, and you merge it when landing.
 
-## Seeing workers
+Workers run in `auto` permission mode: Claude Code's classifier approves routine commands such as running tests, and crew's guards still block destructive ones.
 
-**Do spawned agents show up in the Herdr app?** Yes, with the `hc` backend. `crew-run` starts each worker with `hc run` and the labels `herdr.space=crew-<repo>` and `herdr.tab=<slug>`; the Herdr app shows every hc terminal that carries a space label, so each worker is a tab in the `crew-<repo>` space, live and steerable. The watcher is a tab too (`crew-watch`).
+**Dispatch and walk away. The workers do not need you watching; they need you answering.**
 
-Not visible in the app:
-
-- Background subagents (the Agent tool) live inside the main Claude process, so they have no terminal. Crew uses them only for quick read-only lookups (`crew:scout`).
-- Workers on the `herdr` TUI backend run in the herdr TUI server: `herdr attach --session crew`.
-- Workers on `tmux`: `tmux attach -t crew`.
-- On WSL, an hc inside Linux is not the Windows app's core. See [Platforms](#platforms).
-
-Other views:
+## Watch without interrupting
 
 | View | What |
 |---|---|
-| `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Running cards show the worker's latest screen line and its cost so far; review cards show the PR's CI state; any card whose branch touches the same files as another open branch says so (`overlaps` or `CONFLICTS`). The header totals the API-equivalent spend. Refreshes every 10s; rewritten on every crew change. Four palettes (workshop, claude, terminal, concrete; claude is the dark default), saved in the browser. |
-| Task page | Click a running card: `.crew/task/<slug>.html` shows the worker's last action, its todo checklist, the last 20 actions, commits, changed and uncommitted files, its event timeline, and the commands to act on it. |
-| Band | One line above the prompt in every session of the project, then a line per running worker (up to 3): slug, todo progress, last action. A toast when a worker finishes, blocks or fails. Shipped as a mod in the plugin; appears after `/reload-plugins` or a restart. |
-| `/crew:ask` | `crew-ask <slug\|all> "<question>"`: a side question answered by haiku from a small status (brief, todo, last actions, commits, events). No tools, about a cent; the worker is not interrupted. `--context` prints the status without calling a model. |
-| Desktop alerts | Every event (DONE, BLOCKED, permission prompt, stale, over budget) also raises a desktop notification titled with the slug, so you can look away. `CREW_NO_NOTIFY=1` turns them off. |
-| `/crew:status` | Open tasks (model, attempt, live cost, todo, last action), pending events, overlapping branches, outcomes per model and label with tokens and cost, and the total. `crew-status --all` includes closed tasks. |
-| `hc attach <t>` | Jump into one worker's terminal from any shell. |
+| `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Running cards show the worker's latest screen line and cost so far; review cards show the PR's CI state; cards whose branches touch the same files say so (`overlaps` or `CONFLICTS`). Refreshes every 10s. |
+| Task page | Click a running card: the worker's last action, todo checklist, last 20 actions, commits, changed files, event timeline, and the commands to act on it. |
+| Band | One line above your prompt in every session of the project, then a line per running worker (up to 3): slug, todo progress, last action. A toast when a worker finishes, blocks or fails. Appears after `/reload-plugins` or a restart. |
+| `crew-ask` | `crew-ask <slug\|all> "<question>"`: a side question answered by haiku from the worker's status, about a cent, without interrupting it. `--context` prints the status without calling a model. Also `/crew:ask`. |
+| `crew-status` | Open tasks (model, attempt, live cost, todo, last action), pending events, overlapping branches, outcomes per model and label, and the total. `--all` includes closed tasks. Also `/crew:status`. |
+| Desktop alerts | Every event raises a notification titled with the slug. `CREW_NO_NOTIFY=1` turns them off. |
+| The worker's tab | Live in the Herdr app (hc backend); `hc attach <t>` from any shell. herdr backend: `herdr attach --session crew`; tmux: `tmux attach -t crew`. |
 
-## Events and what to do
+Background subagents (the Agent tool) run inside your main Claude process and have no tab; crew uses them only for quick read-only lookups (`crew:scout`).
 
-Events reach the orchestrator by themselves: the worker's Stop hook and the watcher write `.crew/state/wake-queue/`, and the orchestrator's Stop hook continues your turn once with all pending events, most urgent first, each with its next command. A session sitting fully idle is not woken by a hook: the band's toast tells you, and the event waits for your next message.
+**Resist typing into a worker's tab to steer it. Send the correction with `crew-send` so it is in the log, or fix the ticket.**
 
-| Event | Source | Do |
-|---|---|---|
-| `DONE` | worker hook | `/crew:land <slug>` |
-| `BLOCKED: <question>` | worker hook | answer: `crew-send <slug> "<answer>"`, or ask the user |
-| `idle` (stopped without an outcome line) | worker hook | read its last words in the event; `crew-send` |
-| `FAILED: <why>` | worker hook | `crew-run --escalate <slug> "<what went wrong>"` |
-| waiting on a permission prompt | watcher (hc `blocked`) | open its tab and answer it; `crew-send` cannot type into a prompt |
-| exited without an outcome | watcher | look at its tab; escalate or abandon |
-| stale (no screen or commit change for 15 min) | watcher | look at its tab; `crew-send` or escalate |
-| over budget | watcher | the worker was stopped, worktree kept; `crew-run --escalate`, or raise `budget_usd` |
+## Answer events
 
-**Turn-end guard:** if tasks are in flight and `crew-watch` is not running, the orchestrator cannot end its turn once without being told to run `crew-watch --bg`. The watcher costs no tokens and exits by itself after two idle polls.
+Events reach your session by themselves: the worker's Stop hook and the watcher write `.crew/state/wake-queue/`, and your session's Stop hook continues your turn once with all pending events, most urgent first, each with its next command. A fully idle session is not woken: the band's toast and the desktop alert tell you, and the event waits for your next message.
+
+| Event | Do |
+|---|---|
+| `DONE` | `/crew:land <slug>` |
+| `BLOCKED: <question>` | `crew-send <slug> "<answer>"` |
+| `idle` (stopped without an outcome line) | read its last words in the event, then `crew-send` |
+| `FAILED: <why>` | `crew-run --escalate <slug> "<what went wrong>"` restarts the same worktree on the next model up |
+| waiting on a permission prompt | open its tab and answer there; `crew-send` cannot type into a prompt |
+| exited without an outcome | look at its tab; escalate or abandon |
+| stale (no screen or commit change for 15 min) | look at its tab; `crew-send` or escalate |
+| over budget | the worker was stopped, worktree kept; escalate, or raise `budget_usd` |
+
+**Turn-end guard:** if tasks are in flight and `crew-watch` is not running, your session is told once to run `crew-watch --bg` before it ends its turn.
+
+Let the turn end. Your session is woken by the next event; it does not need to poll.
+
+## Land finished work
+
+```text
+/crew:land <slug>
+```
+
+`crew:reviewer` (sonnet) reads the diff against the ticket.
+
+- **FLAWED:** the unmet criteria go back to the worker and a lesson goes to `.crew/lessons.md`, which later briefs include. A second FLAWED escalates the worker to the next model.
+- **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). Then the worktree and terminal are removed and the ticket is closed in the tracker.
+
+`crew-land` refuses whenever work could be lost, and removes nothing when it refuses:
+
+| Case | Refused when |
+|---|---|
+| any | the worktree has uncommitted changes (ask the worker to commit) |
+| `direct-pr` | `git push` fails, or no PR exists and `gh pr create --fill` fails, or the PR's checks are failing (`--ignore-ci` to override) |
+| `local-only` | `--merge` not given, or the fast-forward merge fails |
+
+Before landing, `crew-land` notes any other open branch that touches the same files, and whether merging both would conflict, with the `crew-send <other> "rebase on <branch>"` to run next.
+
+To drop a task: `crew-land <slug> --abandon`. Uncommitted edits are discarded; the branch and its commits are kept unless already merged.
+
+**Land one at a time, in the order the board's review column shows. Overlap warnings are cheapest to act on right after a land.**
+
+## Close out and push the project
+
+When the board's running, needs-you and review columns are empty:
+
+1. **Merge the PRs** (`direct-pr`). Merge each landed PR on GitHub, then bring your main branch up to date:
+   ```sh
+   git switch main && git pull
+   ```
+2. **Push local merges** (`local-only`). `crew-land --merge` only fast-forwarded your local branch, so push it:
+   ```sh
+   git push
+   ```
+3. **Your own changes.** Anything you edited in your main session (docs, config, the setup commit) goes out with:
+   - `/crew:ship`: runs lint, build and test from `## Stack`, commits, pushes and opens a PR. Refuses on `main`, so branch first.
+   - `/crew:commit`: stages, commits and pushes without the gate.
+4. **Check nothing is left.** `crew-status` should show no open tasks and no pending events. `crew-status --all` shows the closed ones with their cost; its `total` line is what the project cost in API-equivalent terms.
+5. **Tidy up.** Prune `.crew/lessons.md` to the lessons that still apply (briefs carry its last 20 lines). Close or re-slice tickets that kept coming back `BLOCKED`.
+6. **Taking a break mid-project?** Run `/crew:checkpoint`. It writes `.claude/checkpoint.md`, and your next session opens with it.
+
+`.crew/` is gitignored, so nothing crew wrote while running ends up in your repo.
+
+## Keep it cheap
+
+- One ticket, one worker, one branch. Never two workers on one ticket.
+- Ask about a worker with `crew-ask`, not by reading its worktree in your session.
+- Escalate on evidence, not on a hunch: one failure is a retry, a pattern is a rule. When `crew-status` prints a `FLAG` (haiku failing a label more than `flag_failure_rate`), add a rule to `.crew/dispatch.json` so that label starts on sonnet.
+- Ask other models read-only questions with `/crew:offload` (opencode, agy, codex) instead of spending your own context.
+- Once a week, read the `total` line of `crew-status`: the API-equivalent cost per model tells you where the money goes, even on a plan.
+- Before a long break or when usage nears its limit, `/crew:checkpoint`. Crew forces one at 85% of the 5-hour or 95% of the weekly window.
 
 ## Routing and escalation
 
@@ -146,30 +281,13 @@ Routing lives in `dispatch.json`: the plugin's `templates/dispatch.json`, or you
 
 A rule matches when every key it sets (`size`, `label`) equals the ticket's; first match wins; otherwise `default`.
 
-Haiku first, escalate on evidence:
-
 - `crew-run --escalate <slug> ["<note>"]` kills the worker, appends attempt N with the last outcome and your note to the brief, and relaunches the **same worktree** on the next model in `ladder`. The branch keeps the earlier attempt's commits.
-- Every outcome is logged with model, label, size and tokens. `crew-status` prints a `FLAG` when haiku fails more than `flag_failure_rate` of 3 or more runs on a label: add a rule so that label starts on sonnet.
-- **Cost:** `prices` (USD per million tokens, API list prices) turn each worker's transcript into an API-equivalent estimate: live on the board and in `crew-status`, and logged with every outcome. On a subscription you pay the plan; the number is for comparing models and tickets.
-- **Lean workers:** `worker_setup: "lean"` (default) starts workers with only project settings, no user plugins and no MCP servers (`--strict-mcp-config --setting-sources project,local`), which halves the context every turn pays for. Workers then do not get your user-level permission allowlist or user plugins. `"full"` starts them like your own session.
+- Every outcome is logged with model, label, size and tokens. `crew-status` prints a `FLAG` when haiku fails more than `flag_failure_rate` of 3 or more runs on a label.
+- **Cost:** `prices` (USD per million tokens, API list prices) turn each worker's transcript into an API-equivalent estimate, live on the board and in `crew-status`. On a subscription you pay the plan; the number is for comparing models and tickets.
+- **Lean workers:** `worker_setup: "lean"` (default) starts workers with only project settings, no user plugins and no MCP servers, which halves the context every turn pays for. Workers then do not get your user-level permission allowlist or plugins. `"full"` starts them like your own session.
 - **Budget:** the watcher stops any worker whose estimate passes `budget_usd` for its attempt, keeps the worktree, and reports `FAILED: over budget`. `null` turns it off.
+- **Permissions:** `permission_mode` (default `auto`). With `acceptEdits` a worker stalls on its first test run.
 - `env.CLAUDE_CODE_SUBAGENT_MODEL=haiku` (from `crew-init`) makes any subagent without a model run on haiku.
-
-## Landing
-
-`/crew:land <slug>` runs `crew:reviewer` (sonnet) on the diff against the ticket. **FLAWED**: the lesson goes to `.crew/lessons.md` (fed into later briefs) and the worker gets the unmet criteria; a second FLAWED escalates. **DONE**: `crew-land`.
-
-`crew-land` refuses whenever work could be lost, and removes nothing when it refuses:
-
-| Case | Refused when |
-|---|---|
-| any | the worktree has uncommitted changes (ask the worker to commit) |
-| `direct-pr` | `git push` fails, or no PR exists and `gh pr create --fill` fails, or the PR is open and its checks are failing (`--ignore-ci` to override) |
-| `local-only` | `--merge` not given, or the fast-forward merge fails |
-
-Before landing, `crew-land` notes any other open branch that touches the same files, and whether merging both would conflict, with the `crew-send <other> "rebase on <branch>"` to run next.
-
-`crew-land <slug> --abandon` drops a task: uncommitted edits are discarded, the branch and its commits are kept unless already merged.
 
 ## Offload
 
@@ -185,7 +303,7 @@ crew-offload <opencode|agy|codex|auto> "<question>" [--timeout 300] [--model M] 
 | agy (Antigravity) | `agy --mode plan --print-timeout <t> -p` | agy's plan mode |
 | codex | `codex exec --sandbox read-only --ephemeral -o <file>` | codex's sandbox |
 
-`auto` picks the first installed (opencode, agy, codex). All three were run live against this repo. A question that looks like it holds a secret is refused, since it leaves the machine. Answers over 4000 characters are cut with a note; the full answer is in `.crew/state/offload/`. Treat answers as leads and check what they cite.
+`auto` picks the first installed (opencode, agy, codex). A question that looks like it holds a secret is refused, since it leaves the machine. Answers over 4000 characters are cut with a note; the full answer is in `.crew/state/offload/`. Treat answers as leads and check what they cite.
 
 ## Checkpoints and usage
 
@@ -221,12 +339,13 @@ There are no permission deny lists. Everything else is allowed, or approved by a
 
 ## Files crew writes
 
-All in the project, never in the plugin.
+All in the project, never in the plugin, except the one pointer file.
 
 | Path | What |
 |---|---|
+| `~/.claude/crew-root` | the plugin's install path, for the statusline and your shell PATH |
 | `.crew/state/backlog.json` | tasks: slug, branch, worktree, backend, terminal, model, attempt, status |
-| `.crew/state/log.jsonl` | one line per start, outcome (with tokens and cost), event, question asked, escalation, land (with PR or commit and total cost), offload |
+| `.crew/state/log.jsonl` | one line per start, outcome (with tokens and cost), event, question asked, escalation, land, offload |
 | `.crew/state/tasks/<id>/brief.md` | the worker's brief |
 | `.crew/state/tasks/<id>/live.json`, `ci.json` | the worker's last screen line, last actions, todo progress and cost; PR check cache |
 | `.crew/task/<slug>.html` | per-task page |
@@ -252,6 +371,10 @@ All in the project, never in the plugin.
 
 | Symptom | Fix |
 |---|---|
+| `crew-init: command not found` | it is a script, not a slash command: `! crew-init` inside Claude, or [add crew to your PATH](#running-crews-commands) |
+| Typing `crew-init` in Claude makes it search | same: prefix it with `!` |
+| `~/.claude/crew-root` missing | start `claude` once with the plugin enabled; the SessionStart hook writes it |
+| `marketplace add` says the source does not match `extraKnownMarketplaces` | the marketplace is already registered from another source (for example a local folder); the plugin is installed, nothing to do |
 | A worker sits at "trust this folder" | first run in a new repo: answer it once in its tab; later workers are covered |
 | `crew-send` fails | the worker is on a prompt; open its tab |
 | `slug ... already has an open task` | land or abandon it, or pick another slug |

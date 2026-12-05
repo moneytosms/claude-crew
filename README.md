@@ -4,8 +4,7 @@
 
 <p align="center">
   <b><a href="https://moneytosms.github.io/claude-crew/">Site</a></b> ·
-  <b><a href="docs/usage.md">How to use it</a></b> ·
-  <b><a href="docs/guide.md">Manual</a></b> ·
+  <b><a href="docs/guide.md">Guide</a></b> ·
   <b><a href="docs/ROUTE.md">Why it is built this way</a></b>
 </p>
 
@@ -78,7 +77,12 @@ claude plugin marketplace add moneytosms/claude-crew
 claude plugin install crew@claude-crew
 ```
 
-**3. Each project.** In a Claude Code session there, run `crew-init`. It merges crew's settings, gitignores `.crew/`, adds a `CLAUDE.md` if missing and offers to install [mattpocock-skills](https://github.com/mattpocock/skills). Restart, then run `/setup-matt-pocock-skills` once to pick local or GitHub tickets. `crew-doctor` checks everything.
+**3. Each project.** From the project's root, run `crew-init`. It is a script, not a slash command: inside Claude Code type `! crew-init`; in your own terminal add crew to your PATH once (below) and type `crew-init`. It merges crew's settings, gitignores `.crew/`, adds a `CLAUDE.md` if missing and offers to install [mattpocock-skills](https://github.com/mattpocock/skills). Restart, then run `/setup-matt-pocock-skills` once to pick local or GitHub tickets. `crew-doctor` checks everything.
+
+```sh
+# ~/.zshrc (bash: ~/.bashrc): crew's scripts in every terminal
+[ -f ~/.claude/crew-root ] && export PATH="$(cat ~/.claude/crew-root)/bin:$PATH"
+```
 
 ## Use it
 
@@ -86,7 +90,7 @@ claude plugin install crew@claude-crew
 /to-spec  →  /to-tickets  →  /crew:run  →  (answer events)  →  /crew:land <slug>
 ```
 
-Open `/crew:board` to watch. The full loop, with habits that keep it cheap: **[How to use claude-crew](docs/usage.md)**.
+Open `/crew:board` to watch. Everything from first init to pushing the finished project: **[the guide](docs/guide.md)**.
 
 ## What you get
 

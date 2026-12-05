@@ -84,7 +84,7 @@ const refusals = [
 
 const commands: Record<string, string> = {
   guide: withBase("guide/"),
-  usage: withBase("guide/usage/"),
+  usage: withBase("guide/manual/"),
   install: "#setup",
   how: "#how",
   use: "#use",
@@ -107,7 +107,7 @@ const commands: Record<string, string> = {
   <nav class="tabs" aria-label="Site">
     <a class="tabs__brand" href={withBase("")}><Crew mood="work" size={20} /> claude-crew</a>
     <a class="tab is-on" href={withBase("")} aria-current="page">overview</a>
-    <a class="tab" href={withBase("guide/usage/")}>how to use</a>
+    <a class="tab" href={withBase("guide/manual/")}>how to use</a>
     <a class="tab" href={withBase("guide/")}>guide</a>
     <a class="tab" href={cfg.repoUrl}>github</a>
     <span class="tabs__meta">v{version} · MIT</span>
@@ -184,7 +184,7 @@ crew:reviewer → DONE
         </li>
       ))}
     </ol>
-    <p class="pipe__foot dim"><Icon name="eye" /> your session orchestrates · workers implement · a zero-token watcher catches prompts, stalls and spend · <a href={withBase("guide/usage/")}>in detail</a></p>
+    <p class="pipe__foot dim"><Icon name="eye" /> your session orchestrates · workers implement · a zero-token watcher catches prompts, stalls and spend · <a href={withBase("guide/manual/")}>in detail</a></p>
   </section>
 
   <section class="chapter" id="use" aria-labelledby="use-h">
@@ -266,7 +266,7 @@ crew:reviewer → DONE
       <dl>{offload.map((l) => <div><dt>{l[0]}</dt><dd><code>{l[1]}</code></dd></div>)}</dl>
     </details>
     <p class="dim small">tested end to end on macOS · Linux, WSL and Git Bash run the same scripts, not yet tested · on Windows, run crew from Git Bash</p>
-    <p class="cta"><a class="btn" href={withBase("guide/usage/")}><Icon name="book" /> how to use it</a> <a class="btn btn--ghost" href={withBase("guide/")}><Icon name="list" /> full guide</a> <a class="btn btn--ghost" href={cfg.repoUrl}>github</a></p>
+    <p class="cta"><a class="btn" href={withBase("guide/manual/")}><Icon name="book" /> how to use it</a> <a class="btn btn--ghost" href={withBase("guide/")}><Icon name="list" /> full guide</a> <a class="btn btn--ghost" href={cfg.repoUrl}>github</a></p>
   </section>
 
   <form class="prompt" data-prompt action={withBase("guide/")} method="get" role="search" aria-label="Jump to a section">

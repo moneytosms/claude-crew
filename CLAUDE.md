@@ -25,7 +25,7 @@
 | `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake, dispatch (model routing), `board.py` (board renderer) |
 | `templates/` | what `crew-init` writes into a project; `dispatch.json` default routing |
 | `tests/` | plain bash asserts |
-| `docs/` | user docs (`guide.md` manual, `usage.md` how-to); rendered into the site's guide |
+| `docs/` | user docs (`guide.md`: the one guide, first init to push); rendered into the site's guide |
 | `site/` | Astro site: control-room landing + guide from `docs/`, deployed to GitHub Pages by `.github/workflows/pages.yml` |
 | `assets/readme/` | README hero SVG and board screenshot |
 | `.claude/` | dev-only: plans, rules, decisions, errors, this repo's own settings |

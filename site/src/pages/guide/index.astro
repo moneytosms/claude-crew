@@ -8,18 +8,20 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const g = (p: string) => withBase(`guide/${p}`);
 const start = [
-  { icon: "book", title: "How to use it", text: "How the parts fit and the day-to-day loop.", href: g("usage/") },
-  { icon: "list", title: "Manual", text: "Every command, event, setting and file.", href: g("manual/") },
+  { icon: "book", title: "The guide", text: "First init to pushing the finished project, in order. Every command, event, setting and file.", href: g("manual/") },
   { icon: "wrench", title: "Hooks", text: "What each hook does and what it costs.", href: g("hooks/") },
 ] as const;
 const topics = [
-  { icon: "download", title: "Setup", a: "setup" },
-  { icon: "ticket", title: "Tickets", a: "tickets" },
-  { icon: "terminal", title: "Running workers", a: "running-workers" },
-  { icon: "eye", title: "Seeing workers", a: "seeing-workers" },
-  { icon: "bell", title: "Events", a: "events-and-what-to-do" },
+  { icon: "download", title: "Install", a: "install" },
+  { icon: "terminal", title: "Running crew's commands", a: "running-crews-commands" },
+  { icon: "gear", title: "Set up a project", a: "set-up-a-project" },
+  { icon: "ticket", title: "Tickets", a: "shape-the-work-into-tickets" },
+  { icon: "terminal", title: "Dispatch workers", a: "dispatch-workers" },
+  { icon: "eye", title: "Watch", a: "watch-without-interrupting" },
+  { icon: "bell", title: "Events", a: "answer-events" },
+  { icon: "merge", title: "Land", a: "land-finished-work" },
+  { icon: "list", title: "Close out and push", a: "close-out-and-push-the-project" },
   { icon: "route", title: "Routing and cost", a: "routing-and-escalation" },
-  { icon: "merge", title: "Landing", a: "landing" },
   { icon: "chat", title: "Offload", a: "offload" },
   { icon: "layers", title: "Checkpoints", a: "checkpoints-and-usage" },
   { icon: "shield", title: "Guards", a: "guards" },
