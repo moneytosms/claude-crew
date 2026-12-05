@@ -202,7 +202,9 @@ for (const [route, html] of pages) {
   if (/Screenshot pending:/i.test(html) || /class=["'][^"']*shot__missing/i.test(html)) {
     failures.push(`${route}: screenshot placeholder found`);
   }
-  if (/\bTODO\b|lorem ipsum/i.test(markup.replace(/<[^>]+>/g, " "))) failures.push(`${route}: leftover TODO or lorem ipsum`);
+  const text = markup.replace(/<[^>]+>/g, " ");
+  // case-sensitive TODO: lowercase "todo" is a crew feature (the worker checklist)
+  if (/\bTODO\b/.test(text) || /lorem ipsum/i.test(text)) failures.push(`${route}: leftover TODO or lorem ipsum`);
   shotFigures += (markup.match(/class="[^"]*shot--(?:phone|browser)/g) ?? []).length;
 
   const visible = markup
