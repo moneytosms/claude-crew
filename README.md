@@ -124,4 +124,10 @@ cd site && npm ci && npm run build && npm run verify  # the site (landing + guid
 
 ## License
 
-MIT. Not affiliated with Anthropic or Herdr.
+```text
+ ▐▛███▛█
+▝▜██████▀
+ ▝▝   ▝▝
+```
+
+MIT. Clawd (above) is Anthropic's Claude Code mascot, drawn in the block characters Claude Code itself prints. claude-crew is an independent project, not affiliated with or endorsed by Anthropic or Herdr.

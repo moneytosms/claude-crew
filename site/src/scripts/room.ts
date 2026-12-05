@@ -97,20 +97,6 @@ export function replay() {
   }, { threshold: 0.3 }).observe(room);
 }
 
-// The prompt at the bottom: a section name jumps there; anything else searches the guide.
-export function prompt() {
-  const form = document.querySelector<HTMLFormElement>("[data-prompt]");
-  const map = JSON.parse(document.getElementById("commands")?.textContent || "{}") as Record<string, string>;
-  form?.addEventListener("submit", (e) => {
-    const v = (form.elements.namedItem("q") as HTMLInputElement).value.trim().toLowerCase();
-    const to = map[v];
-    if (!to) return; // falls through to guide/?q=
-    e.preventDefault();
-    if (to.startsWith("#")) document.querySelector(to)?.scrollIntoView({ behavior: "smooth" });
-    else location.href = to;
-  });
-}
-
 export function copy() {
   document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) =>
     b.addEventListener("click", async () => {
@@ -119,4 +105,12 @@ export function copy() {
       setTimeout(() => (b.textContent = "copy"), 1600);
     }),
   );
+}
+
+// Sections fade up once as they scroll into view; CSS shows them at once without JS or with reduced motion.
+export function reveal() {
+  const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); }
+  }), { threshold: 0.15 });
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 }
