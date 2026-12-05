@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231b2430'/%3E%3Cpath d='M20 40c0-11 8-19 18-19 4 0 7 1 9 3l-4 6c-1.5-1.5-3.5-2.5-6-2.5-6 0-10 5-10 12.5S27 52 33 52c2.5 0 4.5-1 6-2.5l4 6c-2 2-5 3-9 3-10 0-18-8-18-18.5z' fill='%23f2b866'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#1b2430;
@@ -19,7 +19,7 @@
     --amber-strong:#eda94a;
     --sage:#8fc9a9;
     --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
-    --sans: "Plus Jakarta Sans", ui-rounded, system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --sans: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --shadow-dark: rgba(6,9,14,0.55);
     --shadow-light: rgba(255,255,255,0.04);
   }
@@ -200,7 +200,7 @@
 
     <div class="terminal">
       <div class="terminal-bar">~/my-project</div>
-      <div class="terminal-body" id="term"></div>
+      <div class="terminal-body" id="term"><div class="line"><span class="prompt">&gt;</span> /crew:run the three ready auth tickets</div><div class="line"><span class="comment">started login-form   haiku   tab login-form</span></div><div class="line"><span class="comment">started session      haiku   tab session</span></div><div class="line"><span class="comment">started oauth-spec   opus    tab oauth-spec</span></div><div class="line"><span class="comment">crew: login-form (signal): worker reported DONE</span></div><div class="line"><span class="prompt">&gt;</span> /crew:land login-form</div></div>
     </div>
   </div>
 </header>
@@ -357,21 +357,7 @@
 </footer>
 
 <script>
-  const lines = [
-    '<span class="prompt">&gt;</span> /crew:run the three ready auth tickets',
-    '<span class="comment">started login-form   haiku   tab login-form</span>',
-    '<span class="comment">started session      haiku   tab session</span>',
-    '<span class="comment">started oauth-spec   opus    tab oauth-spec</span>',
-    '<span class="comment">crew: login-form (signal): worker reported DONE</span>',
-    '<span class="prompt">&gt;</span> /crew:land login-form',
-  ];
   const term = document.getElementById('term');
-  lines.forEach((html) => {
-    const div = document.createElement('div');
-    div.className = 'line';
-    div.innerHTML = html;
-    term.appendChild(div);
-  });
   const c = document.createElement('span');
   c.className = 'caret';
   term.appendChild(c);

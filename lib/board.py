@@ -153,18 +153,17 @@ print(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-
 :root,[data-theme=workshop]{{--bg:#F4F1EA;--panel:#FFFDF8;--ink:#1F1D1A;--mute:#8A847A;--line:#E2DCCF;--acc:#E4572E;--ok:#2E7D5B;--run:#1F6F8B}}
 [data-theme=terminal]{{--bg:#111412;--panel:#1A1F1C;--ink:#D8E0DA;--mute:#7C8A80;--line:#2A322D;--acc:#FF6B5A;--ok:#5BD08A;--run:#4FB3C8}}
 [data-theme=concrete]{{--bg:#E6E7E3;--panel:#F5F5F2;--ink:#22262A;--mute:#6E747A;--line:#CDD0CA;--acc:#D1495B;--ok:#0F8B8D;--run:#3D5A80}}
-*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}}
 header{{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:baseline;padding:18px 24px;border-bottom:1px solid var(--line)}}
 h1{{margin:0;font-size:18px;letter-spacing:.02em}}h1 b{{color:var(--acc)}}.roster{{font-weight:600}}.dim{{color:var(--mute)}}
 .themes{{margin-left:auto}}.themes button{{background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:2px 8px;cursor:pointer;font:inherit;font-size:12px}}
-main{{display:grid;grid-template-columns:repeat(6,minmax(180px,1fr));gap:12px;padding:16px 24px;overflow-x:auto}}
+main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:16px 24px}}
 .col h2{{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.08em}}.col h2 span{{color:var(--mute);font-weight:400}}.hint{{margin:2px 0 10px;color:var(--mute);font-size:12px}}
 ul{{list-style:none;margin:0;padding:0;display:grid;gap:8px}}.card{{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:6px;padding:8px 10px}}
 .card a{{color:inherit;text-decoration:none}}.card a:hover{{text-decoration:underline}}.t{{font-weight:600}}
-.sub,.meta{{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mute);overflow-wrap:anywhere}}
+.sub,.meta{{font-size:12px;color:var(--mute);overflow-wrap:anywhere}}
 .ready{{border-left-color:var(--ok)}}.run{{border-left-color:var(--run)}}.you{{border-left-color:var(--acc)}}.you .meta{{color:var(--acc)}}.rev{{border-left-color:var(--ok)}}.done{{opacity:.6}}
 .empty{{color:var(--mute);font-size:12px}}footer{{padding:0 24px 18px;color:var(--mute);font-size:12px}}
-@media (max-width:900px){{main{{grid-template-columns:1fr 1fr}}}}
 </style></head><body>
 <header><h1><b>⛭</b> crew · {E(os.path.basename(root))}</h1><span class="roster">{E(roster)}</span><span class="dim">{E(stats)}</span>
 <span class="themes"><button data-t="workshop">workshop</button> <button data-t="terminal">terminal</button> <button data-t="concrete">concrete</button></span></header>

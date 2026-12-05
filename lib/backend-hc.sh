@@ -5,7 +5,7 @@
 # Workers land on the hc session the app shows (HC_SESSION, else "default") and carry
 # herdr.space/herdr.tab labels, which is what makes the app project them into its window.
 # Pattern from firstmate bin/backends/hc.sh. Verified against hc 0.1.23 (run/get/read/kill/rm).
-# shortcut: native Windows (Git Bash) not handled; hc there starts its own shell, not bash. Port firstmate's cygpath branch if needed.
+# Native Windows (Git Bash): hc.exe wants C:\ paths, so --cwd goes through cygpath; programs run as argv, no shell.
 
 CREW_HC_SPACE="${CREW_HC_SPACE:-crew-$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")}"
 
@@ -20,6 +20,7 @@ crew_backend_container_ensure() {
 # With a program, hc runs it directly (and tracks its idle/working/blocked status); without, a login shell.
 crew_backend_create_task() {
   local label=$1 cwd=$2 out address; shift 2
+  command -v cygpath >/dev/null 2>&1 && cwd=$(cygpath -w "$cwd")
   crew_backend_container_ensure || return 1
   out=$(crew_hc run --bg --no-parent --outlive-parent --no-notify --cwd "$cwd" \
     --label "crew.task=$label" --label "herdr.space=$CREW_HC_SPACE" --label "herdr.tab=$label" ${1:+-- "$@"} 2>&1) \

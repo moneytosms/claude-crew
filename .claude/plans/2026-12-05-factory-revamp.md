@@ -14,7 +14,16 @@ Status: **All phases (0-4) done** (2026-12-05, branch `feat/factory-revamp`, not
 | Bug found live: the worker's brief lived outside its worktree, so reading it prompted ("Read outside the working directories"). Now the brief is copied to `<worktree>/.crew-brief.md` (git-excluded), and local ticket files and `.crew/notes.md` are inlined into it (`.scratch/` may be gitignored) | live rerun: no prompt, DONE, 238k in tokens vs 478k before |
 | `/crew:land` now closes the ticket (local `Status: resolved`, GitHub `Closes #N` / `gh issue close`) so the board stops showing it Ready | |
 
-Gaps carried forward: Linux/WSL/Git Bash untested; hc Git Bash shell branch; band not yet seen live; board not visually checked (no browser here); codex verified only with a stub.
+Closing pass (after Phase 4):
+
+| Item | Result |
+|---|---|
+| Band live | seen in an interactive session in hc: `⛭ crew · 1 working (haiku) · crew-board`, then the toast `crew: bandtest done, ready to land`, band `1 to land`, then cleared when closed |
+| Board visual | rendered all three palettes with Quick Look (`qlmanage`); columns now wrap (`auto-fit`) instead of overflowing; JetBrains Mono from the local font, monospace fallback, no web request |
+| Site font | Plus Jakarta Sans (flagged as overused by the design check) replaced with JetBrains Mono, at the owner's request; hero terminal lines are static HTML (were JS-only) |
+| Native Windows hc | `--cwd` goes through `cygpath -w`; workers and the watcher run as argv (`bash crew-watch`), so no Git Bash shell branch is needed. Not run on Windows |
+
+Still open, blocked here: Linux/WSL run (no docker, podman, lima, colima or multipass on this Mac); Windows run (no Windows machine); codex with the real CLI (not installed, needs an OpenAI login). All three use code paths already covered by tests or stubs.
 
 ## Phase 3: done and verified
 
@@ -273,7 +282,7 @@ Model aliases (`haiku`, `sonnet`, `opus`) everywhere; `claude-haiku-4-5-20251001
 - [x] Compaction at 200k with PreCompact preservation; checkpoint forced before usage limit.
 - [x] Workers created by crew appear in the Herdr app (hc backend).
 - [x] Crew prompts to install mattpocock-skills.
-- [ ] `docs/AUDIT.md`, `docs/ROUTE.md`, board, routing, offload (Phases 1-4).
+- [x] `docs/AUDIT.md`, `docs/ROUTE.md`, board, routing, offload (Phases 1-4).
 
 ## Route recommendation (becomes docs/ROUTE.md)
 

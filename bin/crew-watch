@@ -21,7 +21,7 @@ if [ "${1:-}" = "--bg" ]; then
   source "$CREW_ROOT/lib/backend.sh"
   ROOT=$(crew_repo_root) || { echo "crew-watch: not in a git repo" >&2; exit 1; }
   if [ "$CREW_BACKEND" = hc ]; then
-    crew_backend_create_task crew-watch "$ROOT" "$CREW_ROOT/bin/crew-watch" >/dev/null
+    crew_backend_create_task crew-watch "$ROOT" bash "$CREW_ROOT/bin/crew-watch" >/dev/null  # via bash: Windows cannot exec a script
   else
     W=$(crew_backend_create_task crew-watch "$ROOT") && crew_backend_send_text_line "$W" "$(printf '%q' "$CREW_ROOT/bin/crew-watch")"
   fi

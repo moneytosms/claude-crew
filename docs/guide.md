@@ -210,7 +210,7 @@ All in the project, never in the plugin.
 | macOS | tested end to end (hc and tmux) |
 | Linux | same scripts, not yet run; GNU vs BSD differences avoided (`cksum`, `mkdir` lock, no `sed -i`) |
 | WSL | same as Linux. hc inside WSL is its own core: the Windows Herdr app does not see it. Use the Linux Herdr app (WSLg), or tmux. `crew-board --open` opens the Windows browser |
-| Windows (Git Bash) | hooks run through Git Bash. The hc backend does not yet set Git Bash as the terminal's shell; use tmux, or WSL |
+| Windows (Git Bash) | hooks run through Git Bash; the hc backend passes `C:\` paths (`cygpath -w`) and runs workers and the watcher as programs, no shell needed. Not yet run on Windows |
 
 ## Troubleshooting
 
