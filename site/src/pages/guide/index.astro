@@ -1,0 +1,105 @@
+---
+// Guide home: a map of the docs instead of dropping visitors into the manual.
+import Base from "../../layouts/Base.astro";
+import Crew from "../../components/Crew.astro";
+import Icon from "../../components/Icon.astro";
+import { withBase } from "../../lib/source";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+const g = (p: string) => withBase(`guide/${p}`);
+const start = [
+  { icon: "book", title: "How to use it", text: "How the parts fit and the day-to-day loop.", href: g("usage/") },
+  { icon: "list", title: "Manual", text: "Every command, event, setting and file.", href: g("manual/") },
+  { icon: "wrench", title: "Hooks", text: "What each hook does and what it costs.", href: g("hooks/") },
+] as const;
+const topics = [
+  { icon: "download", title: "Setup", a: "setup" },
+  { icon: "ticket", title: "Tickets", a: "tickets" },
+  { icon: "terminal", title: "Running workers", a: "running-workers" },
+  { icon: "eye", title: "Seeing workers", a: "seeing-workers" },
+  { icon: "bell", title: "Events", a: "events-and-what-to-do" },
+  { icon: "route", title: "Routing and cost", a: "routing-and-escalation" },
+  { icon: "merge", title: "Landing", a: "landing" },
+  { icon: "chat", title: "Offload", a: "offload" },
+  { icon: "layers", title: "Checkpoints", a: "checkpoints-and-usage" },
+  { icon: "shield", title: "Guards", a: "guards" },
+  { icon: "gear", title: "Configuration", a: "configuration" },
+  { icon: "server", title: "Platforms", a: "platforms" },
+] as const;
+const background = [
+  { title: "Why it is built this way", href: g("route/") },
+  { title: "What the revamp kept and cut", href: g("audit/") },
+];
+---
+
+<Base title="Guide: claude-crew" description="How to use claude-crew, the manual, hooks and background." active="guide">
+  <div class="home">
+    <header class="home__head">
+      <Crew mood="work" size={56} />
+      <div>
+        <h1>The claude-crew guide</h1>
+        <p>Start with how to use it. Come back to the manual when you need a detail.</p>
+      </div>
+    </header>
+
+    <link rel="stylesheet" href={`${base}/pagefind/pagefind-ui.css`} />
+    <div id="search" class="search" role="search"></div>
+
+    <ul class="start guide__menu">
+      {start.map((c, i) => (
+        <li class:list={[{ first: i === 0 }]}>
+          <a href={c.href}>
+            <span class="ic"><Icon name={c.icon} size={22} /></span>
+            <b>{c.title}</b>
+            <span>{c.text}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+
+    <h2>Manual, by topic</h2>
+    <ul class="topics">
+      {topics.map((t) => (
+        <li><a href={`${g("manual/")}#${t.a}`}><Icon name={t.icon} size={18} /> {t.title}</a></li>
+      ))}
+    </ul>
+
+    <h2>Background</h2>
+    <ul class="bg">
+      {background.map((b) => <li><a href={b.href}>{b.title} →</a></li>)}
+    </ul>
+  </div>
+  <script is:inline define:vars={{ base }}>
+    const s = document.createElement("script");
+    s.src = `${base}/pagefind/pagefind-ui.js`;
+    s.onload = () => new PagefindUI({ element: "#search", showSubResults: true, showImages: false });
+    s.onerror = () => { document.querySelector("#search").textContent = "Search is unavailable. Browse the documents below."; };
+    document.head.append(s);
+  </script>
+</Base>
+
+<style>
+  .home { max-width: 1040px; margin: 0 auto; padding: 48px var(--gutter) 24px; }
+  .home__head { display: flex; align-items: center; gap: 20px; margin-bottom: 36px; }
+  .home__head h1 { margin: 0; font-size: var(--step-3); line-height: 1.15; }
+  .home__head p { margin: 6px 0 0; color: var(--muted-foreground); }
+  .search { margin-bottom: 28px; }
+  :global(.pagefind-ui) { --pagefind-ui-primary: var(--primary); --pagefind-ui-text: var(--foreground); --pagefind-ui-background: var(--card); --pagefind-ui-border: var(--border); --pagefind-ui-tag: var(--muted); --pagefind-ui-border-radius: 10px; --pagefind-ui-font: var(--font-sans); --pagefind-ui-scale: 0.8; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .start { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 44px; }
+  .start a { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground); text-decoration: none; transition: border-color .2s, transform .2s; }
+  .start a:hover { border-color: var(--primary); transform: translateY(-2px); color: var(--foreground); }
+  .start .first a { border-color: var(--primary); background: var(--primary-soft); }
+  .start b { font-size: 1.1rem; }
+  .start span:last-child { color: var(--muted-foreground); font-size: 0.92rem; }
+  .ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--muted); color: var(--primary); }
+  h2 { font-size: 1.05rem; margin: 0 0 14px; color: var(--muted-foreground); font-weight: 600; }
+  .topics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 44px; }
+  .topics a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--foreground); text-decoration: none; font-size: 0.95rem; }
+  .topics a:hover { border-color: var(--primary); color: var(--primary); }
+  .topics :global(.icon) { color: var(--primary); flex: none; }
+  .bg { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  .bg a { display: inline-flex; min-height: 44px; align-items: center; }
+  @media (max-width: 860px) { .start { grid-template-columns: minmax(0, 1fr); } .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 420px) { .topics { grid-template-columns: minmax(0, 1fr); } .home__head { align-items: flex-start; } }
+</style>

@@ -183,3 +183,11 @@ pre.astro-code, .code {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* Guide prose accents: orange heading markers, calmer tables, readable inline code. */
+.prose h2 { padding-top: 0.6rem; border-top: 1px solid var(--border); }
+.prose h2::before { content: "## "; color: var(--primary); font-weight: 500; }
+.prose h3::before { content: "### "; color: var(--muted-foreground); font-weight: 400; }
+.prose table tr:nth-child(even) td { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.prose strong { color: var(--foreground); }
+.prose blockquote { border-left: 3px solid var(--primary); background: var(--primary-soft); padding: 0.6rem 1rem; border-radius: 0 8px 8px 0; }

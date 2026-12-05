@@ -1,47 +1,92 @@
-<h1 align="center">claude-crew</h1>
-
 <p align="center">
-  <img src="assets/readme/hero.svg" alt="claude-crew: tickets in, workers you can watch, nothing lands that loses work. An orchestrator pane dispatches three workers; one is done on haiku, one escalated to sonnet, one waits on a permission prompt." width="100%">
+  <img src="assets/readme/hero.svg" alt="claude-crew: tickets in, workers you can watch, nothing lands that loses work." width="100%">
 </p>
 
-<p align="center">A solo-dev software factory for Claude Code. Tickets go in; workers you can watch implement them on the cheapest model that works; nothing lands that could lose work.</p>
+<p align="center">
+  <b><a href="https://moneytosms.github.io/claude-crew/">Site</a></b> ·
+  <b><a href="docs/usage.md">How to use it</a></b> ·
+  <b><a href="docs/guide.md">Manual</a></b> ·
+  <b><a href="docs/ROUTE.md">Why it is built this way</a></b>
+</p>
 
-**[Site](https://moneytosms.github.io/claude-crew/) · [How to use it](docs/usage.md) · [Guide](docs/guide.md) · [Why it is built this way](docs/ROUTE.md)**
+A solo-dev software factory for Claude Code. Your main session writes tickets and lands work; each ticket gets its own worker, in its own git worktree, in a Herdr tab you can watch. Haiku goes first. Nothing lands that could lose work.
 
 ![The crew board for a demo shop project: six columns from backlog to done. Running cards show each worker's last tool call and cost; a permission prompt sits in Needs you; a review card warns that it conflicts with another branch in cart.py.](assets/readme/board.png)
 
-```
-you ──► tickets (.scratch/ or GitHub) ──► /crew:run ──► one worker per ticket, own worktree, visible in Herdr
-                                                          haiku first ─► sonnet ─► opus only on failure
-        ◄── board + band + "DONE / BLOCKED / FAILED" events ◄──┘
-        /crew:land ──► reviewer checks the diff against the ticket ──► PR or local merge
-```
+## How it works
+
+<img src="assets/readme/flow.svg" alt="Ticket, then worker, then event, then land." width="100%">
+
+1. **Ticket:** `/to-tickets` slices a spec into small tickets (local `.scratch/` or GitHub issues).
+2. **Worker:** `/crew:run` starts one `claude` per ticket in its own worktree and Herdr tab, on the cheapest model that fits.
+3. **Event:** the worker reports `DONE`, `BLOCKED` or `FAILED`; a zero-token watcher catches prompts, stalls and runaway spend.
+4. **Land:** `/crew:land` reviews the diff against the ticket, then opens a PR or merges, and only then cleans up.
 
 ## Install
+
+**1. Requirements.** Claude Code, git, jq, python3 and a terminal backend: **hc** (ships with the Herdr app, workers show as tabs), or tmux.
+
+<details open>
+<summary><b>macOS</b></summary>
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash                 # Claude Code
+brew install git jq python                                     # git, jq, python3
+curl -fsSL https://releases.herdr.dev/app/install.sh | sh      # Herdr app + hc  (or: brew install tmux)
+brew install gh                                                # optional: PRs, GitHub issues
+```
+</details>
+
+<details>
+<summary><b>Linux / WSL</b></summary>
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash                 # Claude Code
+sudo apt install git jq python3                                # Arch: sudo pacman -S git jq python
+curl -fsSL https://releases.herdr.dev/app/install.sh | sh      # Herdr app + hc  (or: sudo apt install tmux)
+sudo apt install gh                                            # optional: PRs, GitHub issues
+```
+</details>
+
+<details>
+<summary><b>Windows</b> (PowerShell to install, then run crew from Git Bash)</summary>
+
+```powershell
+irm https://claude.ai/install.ps1 | iex                        # Claude Code
+winget install Git.Git                                         # git + Git Bash
+winget install jqlang.jq
+winget install Python.Python.3.13
+irm https://releases.herdr.dev/app/install.ps1 | iex           # Herdr app + hc
+winget install GitHub.cli                                      # optional
+```
+</details>
+
+<details>
+<summary>Optional offload targets (read-only second opinions)</summary>
+
+```sh
+curl -fsSL https://opencode.ai/v2/install | bash               # opencode
+curl -fsSL https://antigravity.google/cli/install.sh | bash    # agy (Antigravity)
+npm install -g @openai/codex                                   # codex
+```
+</details>
+
+**2. The plugin.**
 
 ```sh
 claude plugin marketplace add moneytosms/claude-crew
 claude plugin install crew@claude-crew
 ```
 
-In each project (from a Claude Code session, where `bin/` is on PATH):
+**3. Each project.** In a Claude Code session there, run `crew-init`. It merges crew's settings, gitignores `.crew/`, adds a `CLAUDE.md` if missing and offers to install [mattpocock-skills](https://github.com/mattpocock/skills). Restart, then run `/setup-matt-pocock-skills` once to pick local or GitHub tickets. `crew-doctor` checks everything.
 
-```sh
-crew-init
-```
-
-`crew-init` merges crew's project settings (statusline, 200k compaction, haiku subagents, `/ship` override), gitignores `.crew/`, adds a `CLAUDE.md` if missing, and asks to install [mattpocock-skills](https://github.com/mattpocock/skills). Restart Claude Code there and run `/setup-matt-pocock-skills` once to pick a tracker: local `.scratch/` files or GitHub issues.
-
-## A day with crew
+## Use it
 
 ```text
-/to-spec            turn an idea into a spec          (mattpocock-skills)
-/to-tickets         slice it into tickets
-/crew:run           one visible worker per unblocked ticket, routed by dispatch.json
-/crew:board         see who is doing what
-                    ...events arrive by themselves: DONE, BLOCKED, FAILED, a permission prompt, a stall
-/crew:land <slug>   review the diff against the ticket, then PR or merge, then clean up
+/to-spec  →  /to-tickets  →  /crew:run  →  (answer events)  →  /crew:land <slug>
 ```
+
+Open `/crew:board` to watch. The full loop, with habits that keep it cheap: **[How to use claude-crew](docs/usage.md)**.
 
 ## What you get
 
@@ -58,13 +103,9 @@ crew-init
 | Shipping | `/crew:ship` gates lint, build and test, commits, opens a PR. `/crew:commit` for a plain commit. |
 | Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
 
-Full manual: [docs/guide.md](docs/guide.md) (also on the [site](https://moneytosms.github.io/claude-crew/guide/)). Hooks: [docs/hooks.md](docs/hooks.md). Why it is built this way: [docs/ROUTE.md](docs/ROUTE.md). What the revamp kept and cut: [docs/AUDIT.md](docs/AUDIT.md).
+## Platforms
 
-## Requirements
-
-git, jq, python3, bash, Claude Code. One of `hc` (Herdr core, recommended), `herdr` or `tmux` for workers. Optional: `gh` (PRs, GitHub tracker), `opencode` / `agy` / `codex` (offload).
-
-Tested end to end on macOS. Linux, WSL and Git Bash use the same scripts and are not yet tested; see [platform notes](docs/guide.md#platforms).
+Tested end to end on macOS. Linux, WSL and Git Bash run the same scripts and are not yet tested; see [platform notes](docs/guide.md#platforms).
 
 ## Develop
 
@@ -78,4 +119,4 @@ cd site && npm ci && npm run build && npm run verify  # the site (landing + guid
 
 ## License
 
-MIT
+MIT. Not affiliated with Anthropic or Herdr.

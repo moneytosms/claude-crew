@@ -7,7 +7,7 @@ export const BASE = cfg.base;
 export const RAW_URL = `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repoName}/${cfg.branch}`;
 export const GUIDE_PATTERNS = cfg.guide;
 
-const SPECIAL = { [cfg.guideIndex ?? "docs/README.md"]: "index", [cfg.guideRoot]: "readme" };
+const SPECIAL = { "docs/README.md": "index", [cfg.guideRoot]: "readme", ...cfg.guideSlugs };
 
 /** "docs/adr/0001-x.md" -> "adr/0001-x"; "docs/foo/README.md" -> "foo". */
 export function slugFor(repoPath) {

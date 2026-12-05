@@ -19,7 +19,8 @@ export default {
   footnote: "MIT. Tested end to end on macOS; Linux, WSL and Git Bash are untested.",
   // Markdown rendered in place under /guide (repo-relative globs, "!" excludes).
   // No copies: a doc fixed in the repo is fixed on the site at the next build.
-  guide: ["docs/**/*.md", "README.md"],
+  guide: ["docs/**/*.md"],
   guideRoot: "README.md", // becomes /guide/readme
-  guideIndex: "docs/guide.md", // the manual is /guide/
+  // custom slugs: the manual is /guide/manual; /guide/ is the hand-built src/pages/guide/index.astro
+  guideSlugs: { "docs/guide.md": "manual" },
 };

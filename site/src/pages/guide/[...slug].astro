@@ -9,9 +9,7 @@ export async function getStaticPaths() {
     params: { slug: entry.id === "index" ? undefined : entry.id },
     props: { entry },
   }));
-  // No docs/README.md: /guide/ falls back to the root README so the nav never dead-ends.
-  const fallback = docs.find((e) => e.id === "readme") ?? docs[0];
-  if (fallback && !docs.some((e) => e.id === "index")) paths.push({ params: { slug: undefined }, props: { entry: fallback } });
+  // /guide/ itself is src/pages/guide/index.astro (a hand-built home), so no fallback route here.
   return paths;
 }
 
@@ -29,11 +27,13 @@ const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 // Sidebar: "Start here" for top-level docs, then one group per folder
 // (adr/foo -> "Adr"). Reading order inside a group is by file name; prefix
 // files with numbers (0001-...) to control it.
-const groupOf = (id: string) => (id === "index" || id === "readme" || !id.includes("/") ? "Start here" : id.split("/")[0]);
+const GROUPS: Record<string, string> = { usage: "Start here", manual: "Start here", hooks: "Reference", route: "Background", audit: "Background" };
+const groupOf = (id: string) => GROUPS[id] ?? (id.includes("/") ? id.split("/")[0] : "Reference");
 const label = (g: string) => g === "Start here" ? g : g.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
 // reading order: manual, then how-to, then the rest by name
-const rank = (id: string) => ["index", "usage"].indexOf(id) >>> 0;
-const names = [...new Set(all.map((e) => groupOf(e.id)))].sort((x, y) => (x === "Start here" ? -1 : y === "Start here" ? 1 : x.localeCompare(y)));
+const rank = (id: string) => ["usage", "manual", "route"].indexOf(id) >>> 0;
+const ORDER = ["Start here", "Reference", "Background"];
+const names = [...new Set(all.map((e) => groupOf(e.id)))].sort((x, y) => ((ORDER.indexOf(x) >>> 0) - (ORDER.indexOf(y) >>> 0)) || x.localeCompare(y));
 const groups = names.map((g) => ({
   name: label(g),
   ids: all.filter((e) => groupOf(e.id) === g).sort((x, y) => rank(x.id) - rank(y.id) || x.id.localeCompare(y.id)).map((e) => e.id),

@@ -21,6 +21,21 @@ New here? Read [How to use claude-crew](usage.md) first: how the parts fit and t
 
 ## Setup
 
+### Requirements
+
+Claude Code, git, jq, python3, bash, and one terminal backend: **hc** (ships with the Herdr app; workers show as tabs), herdr, or tmux. Optional: `gh` for PRs and GitHub issues; opencode, agy or codex for offload.
+
+| | macOS | Linux / WSL | Windows (then use Git Bash) |
+|---|---|---|---|
+| Claude Code | `curl -fsSL https://claude.ai/install.sh \| bash` | same | `irm https://claude.ai/install.ps1 \| iex` |
+| git, jq, python3 | `brew install git jq python` | `sudo apt install git jq python3` | `winget install Git.Git`, `winget install jqlang.jq`, `winget install Python.Python.3.13` |
+| Herdr app + hc | `curl -fsSL https://releases.herdr.dev/app/install.sh \| sh` | same | `irm https://releases.herdr.dev/app/install.ps1 \| iex` |
+| or tmux | `brew install tmux` | `sudo apt install tmux` | (use hc) |
+| gh | `brew install gh` | `sudo apt install gh` | `winget install GitHub.cli` |
+| opencode / agy / codex | `curl -fsSL https://opencode.ai/v2/install \| bash` · `curl -fsSL https://antigravity.google/cli/install.sh \| bash` · `npm install -g @openai/codex` | same | see each tool's site |
+
+### Install
+
 ```sh
 claude plugin marketplace add moneytosms/claude-crew
 claude plugin install crew@claude-crew

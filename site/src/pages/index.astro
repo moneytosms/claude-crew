@@ -1,6 +1,6 @@
 ---
 // Control room: the landing page is a Herdr-style split screen replaying one crew session.
-// Every command, output line and price on this page comes from the repo (read at build time where it can be).
+// Commands, outputs and prices come from the repo (dispatch.json and plugin.json are read at build time).
 import "@fontsource-variable/jetbrains-mono/index.css";
 import "../styles/room.css";
 import { readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { Image } from "astro:assets";
 import Landing from "../layouts/Landing.astro";
 import Crew from "../components/Crew.astro";
+import Icon from "../components/Icon.astro";
 import { cfg, withBase, blob } from "../lib/source";
 import board from "../assets/screens/board.png";
 
@@ -17,62 +18,76 @@ const version = JSON.parse(readFileSync(resolve(repo, ".claude-plugin/plugin.jso
 const ladder: string[] = dispatch.ladder;
 const price = (m: string) => dispatch.prices[m];
 const usd = (n: number) => `$${n < 1 ? n.toFixed(2) : n}`;
-const dispatchShown = JSON.stringify(
-  { default: dispatch.default, rules: dispatch.rules, ladder: dispatch.ladder, budget_usd: dispatch.budget_usd },
-  null,
-  2,
-);
 
-const install = [
-  "claude plugin marketplace add moneytosms/claude-crew",
-  "claude plugin install crew@claude-crew",
+const install = ["claude plugin marketplace add moneytosms/claude-crew", "claude plugin install crew@claude-crew"];
+
+// Requirement install commands per OS, from each tool's official install page.
+const os = [
+  { id: "mac", name: "macOS", icon: "laptop", lines: [
+    ["Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"],
+    ["git, jq, python3", "brew install git jq python"],
+    ["Herdr app + hc", "curl -fsSL https://releases.herdr.dev/app/install.sh | sh"],
+    ["or tmux", "brew install tmux"],
+    ["gh (optional)", "brew install gh"],
+  ] },
+  { id: "linux", name: "Linux / WSL", icon: "server", lines: [
+    ["Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"],
+    ["git, jq, python3", "sudo apt install git jq python3"],
+    ["Herdr app + hc", "curl -fsSL https://releases.herdr.dev/app/install.sh | sh"],
+    ["or tmux", "sudo apt install tmux"],
+    ["gh (optional)", "sudo apt install gh"],
+  ] },
+  { id: "win", name: "Windows", icon: "window", lines: [
+    ["Claude Code", "irm https://claude.ai/install.ps1 | iex"],
+    ["git + Git Bash", "winget install Git.Git"],
+    ["jq", "winget install jqlang.jq"],
+    ["python3", "winget install Python.Python.3.13"],
+    ["Herdr app + hc", "irm https://releases.herdr.dev/app/install.ps1 | iex"],
+    ["gh (optional)", "winget install GitHub.cli"],
+  ] },
+] as const;
+const offload = [
+  ["opencode", "curl -fsSL https://opencode.ai/v2/install | bash"],
+  ["agy", "curl -fsSL https://antigravity.google/cli/install.sh | bash"],
+  ["codex", "npm install -g @openai/codex"],
 ];
 
-const parts = [
-  { name: "orchestrator", what: "your main Claude session: writes tickets, dispatches, answers, lands. The only writer to the board.", where: "your terminal" },
-  { name: "tracker", what: "the tickets, from mattpocock-skills. The truth about what needs doing.", where: ".scratch/ or GitHub issues" },
-  { name: "workers", what: "one interactive claude per ticket, own worktree and branch, in a terminal you can watch.", where: ".crew/worktrees/<slug>" },
-  { name: "signals", what: "the worker's Stop hook reports its outcome; a zero-token watcher catches prompts, stalls and spend.", where: ".crew/state/wake-queue" },
-  { name: "views", what: "board, band and crew-status, all reading the same state.", where: ".crew/state" },
-];
+const pipeline = [
+  { icon: "ticket", name: "ticket", cmd: "/to-tickets", note: ".scratch/ or GitHub issues" },
+  { icon: "terminal", name: "worker", cmd: "/crew:run", note: "own worktree, own Herdr tab" },
+  { icon: "bell", name: "event", cmd: "crew-send", note: "DONE · BLOCKED · FAILED" },
+  { icon: "merge", name: "land", cmd: "/crew:land", note: "review, then PR or merge" },
+] as const;
 
 const loop = [
-  { cmd: "/to-spec · /to-tickets", title: "shape the work", line: "Talk the idea into a spec, slice it into small tickets with acceptance criteria.", take: "Small tickets with clear criteria are what make haiku good enough." },
-  { cmd: "/crew:run", title: "dispatch", line: "One worker per unblocked ticket, sized, labelled and routed. Each gets a Herdr tab.", take: "Dispatch and walk away. Workers need answers, not an audience." },
-  { cmd: "crew-send · open the tab", title: "answer when asked", line: "BLOCKED gets an answer, a prompt gets a click, FAILED gets --escalate.", take: "Steer with crew-send so it is logged, not by typing into tabs." },
-  { cmd: "/crew:land <slug>", title: "land", line: "The reviewer judges the diff against the ticket; then PR or merge, then cleanup.", take: "Land one at a time, in review-column order." },
-  { cmd: "crew-status", title: "tune", line: "A FLAG means haiku keeps failing a label: add a rule so it starts on sonnet.", take: "One failure is a retry; a pattern is a rule." },
-];
-
-const steps = [
-  { cmd: "/to-tickets", what: "slice a spec into tickets in .scratch/ or GitHub issues", via: "mattpocock-skills" },
-  { cmd: "/crew:run", what: "one worker per unblocked ticket, each in its own worktree and its own Herdr tab", via: "routed by dispatch.json" },
-  { cmd: "/crew:board", what: "a local page of tickets joined with workers: who is on what, what it costs, what collides", via: "refreshes itself" },
-  { cmd: "/crew:land <slug>", what: "a reviewer checks the diff against the ticket, then PR or merge, then cleanup", via: "refuses anything that could lose work" },
-];
+  { icon: "ticket", cmd: "/to-tickets", title: "shape", take: "Small tickets with criteria make haiku enough." },
+  { icon: "send", cmd: "/crew:run", title: "dispatch", take: "Dispatch and walk away." },
+  { icon: "chat", cmd: "crew-send", title: "answer", take: "Steer with crew-send, not by typing into tabs." },
+  { icon: "merge", cmd: "/crew:land", title: "land", take: "One at a time, in review order." },
+  { icon: "up", cmd: "crew-status", title: "tune", take: "One failure is a retry; a pattern is a rule." },
+] as const;
 
 const events = [
-  { k: "ok", tag: "DONE", src: "worker hook", next: "/crew:land coupon-codes" },
-  { k: "warn", tag: "BLOCKED: which currency?", src: "worker hook", next: 'crew-send coupon-codes "EUR"' },
-  { k: "bad", tag: "FAILED: webhook signature test", src: "worker hook", next: "crew-run --escalate stripe-webhook" },
+  { k: "ok", tag: "DONE", src: "worker", next: "/crew:land coupon-codes" },
+  { k: "warn", tag: "BLOCKED: which currency?", src: "worker", next: 'crew-send coupon-codes "EUR"' },
+  { k: "bad", tag: "FAILED: webhook signature test", src: "worker", next: "crew-run --escalate stripe-webhook" },
   { k: "bad", tag: "waiting on a permission prompt", src: "watcher", next: "open its tab, answer it" },
-  { k: "warn", tag: "stale: no progress for 900s", src: "watcher", next: "look at its tab; send or escalate" },
-  { k: "bad", tag: `over budget: $3.12 > $${dispatch.budget_usd}`, src: "watcher", next: "stopped, worktree kept; escalate" },
+  { k: "warn", tag: "stale: no progress for 900s", src: "watcher", next: "look at its tab" },
+  { k: "bad", tag: `over budget: $3.12 > $${dispatch.budget_usd}`, src: "watcher", next: "stopped, worktree kept" },
 ];
 
 const refusals = [
-  "refused: '.crew/worktrees/coupon-codes' has uncommitted changes. Ask the worker to commit (crew-send coupon-codes ...), or --abandon to discard them.",
-  "refused: git push of 'crew/coupon-codes' failed; nothing was removed",
-  "refused: CI is failing on the PR for 'crew/coupon-codes'. crew-send coupon-codes \"fix the failing checks\", or --ignore-ci; nothing was removed",
-  "refused: fast-forward of 'crew/cart-badge' failed (diverged?); nothing was removed",
+  "refused: '.crew/worktrees/coupon-codes' has uncommitted changes",
+  "refused: CI is failing on the PR for 'crew/coupon-codes'",
+  "refused: fast-forward of 'crew/cart-badge' failed (diverged?)",
 ];
 
 const commands: Record<string, string> = {
   guide: withBase("guide/"),
-  install: "#install",
+  usage: withBase("guide/usage/"),
+  install: "#setup",
   how: "#how",
   use: "#use",
-  usage: withBase("guide/usage/"),
   board: "#board",
   events: "#events",
   routing: "#routing",
@@ -90,8 +105,9 @@ const commands: Record<string, string> = {
   </Fragment>
 
   <nav class="tabs" aria-label="Site">
-    <a class="tabs__brand" href={withBase("")}><span aria-hidden="true">⛭</span> claude-crew</a>
+    <a class="tabs__brand" href={withBase("")}><Crew mood="work" size={20} /> claude-crew</a>
     <a class="tab is-on" href={withBase("")} aria-current="page">overview</a>
+    <a class="tab" href={withBase("guide/usage/")}>how to use</a>
     <a class="tab" href={withBase("guide/")}>guide</a>
     <a class="tab" href={cfg.repoUrl}>github</a>
     <span class="tabs__meta">v{version} · MIT</span>
@@ -102,13 +118,12 @@ const commands: Record<string, string> = {
       <p class="kick"><Crew mood="work" size={26} /><Crew mood="done" size={26} /><Crew mood="stuck" size={26} /> <span>Claude Code plugin</span></p>
       <h1 id="title">Tickets in.<br />Workers you can watch.<br /><span class="alarm">Nothing lands that loses work.</span></h1>
       <p class="lede">
-        Your main Claude session becomes the orchestrator. Each ticket gets its own worker, in its own git worktree,
-        in a Herdr tab you can watch and talk to. Haiku goes first; sonnet and opus only when the evidence says so.
+        One worker per ticket, each in its own worktree and Herdr tab. Haiku first; bigger models only on evidence.
       </p>
       <div class="install" id="install">
         <div class="install__bar"><span>install</span><button type="button" class="copy" data-copy={install.join("\n")}>copy</button></div>
         <pre><code>{install.map((l) => <span class="ln"><span class="ps" aria-hidden="true">$ </span>{l}</span>)}</code></pre>
-        <p class="install__then">then, in a project's Claude session: <code>crew-init</code> · <a href={withBase("guide/#setup")}>setup guide</a></p>
+        <p class="install__then">then <code>crew-init</code> in a project · <a href="#setup">install the requirements</a></p>
       </div>
     </div>
 
@@ -159,63 +174,44 @@ crew:reviewer → DONE
 
   <section class="chapter" id="how" aria-labelledby="how-h">
     <h2 id="how-h"><span class="num">01</span> how it works</h2>
-    <p class="note">Five parts, each doing one job. Your session orchestrates; it never writes the feature code.</p>
-    <ul class="parts">
-      {parts.map((p) => (
-        <li><b>{p.name}</b><p>{p.what}</p><code>{p.where}</code></li>
-      ))}
-    </ul>
-    <h3 class="sub">one ticket's life</h3>
-    <ol class="flow">
-      {steps.map((s) => (
+    <ol class="pipe">
+      {pipeline.map((p) => (
         <li>
-          <code class="flow__cmd">{s.cmd}</code>
-          <p>{s.what}</p>
-          <span class="dim">{s.via}</span>
+          <span class="pipe__icon"><Icon name={p.icon} size={26} /></span>
+          <b>{p.name}</b>
+          <code>{p.cmd}</code>
+          <span class="dim">{p.note}</span>
         </li>
       ))}
     </ol>
+    <p class="pipe__foot dim"><Icon name="eye" /> your session orchestrates · workers implement · a zero-token watcher catches prompts, stalls and spend · <a href={withBase("guide/usage/")}>in detail</a></p>
   </section>
 
   <section class="chapter" id="use" aria-labelledby="use-h">
-    <h2 id="use-h"><span class="num">02</span> how to use it</h2>
-    <p class="note">The loop, day to day. You shape and land; crew runs. The full version, with the weekly routine, is in <a href={withBase("guide/usage/")}>How to use claude-crew</a>.</p>
+    <h2 id="use-h"><span class="num">02</span> the loop</h2>
     <ol class="loop">
       {loop.map((l, i) => (
         <li>
-          <div class="loop__head"><Crew mood={i === 2 ? "stuck" : i === 3 ? "done" : "work"} size={20} /><span class="dim">{String(i + 1).padStart(2, "0")}</span> <b>{l.title}</b></div>
+          <span class="loop__top"><Icon name={l.icon} size={20} /><span class="loop__n">{String(i + 1).padStart(2, "0")}</span></span>
+          <b>{l.title}</b>
           <code>{l.cmd}</code>
-          <p>{l.line}</p>
-          <p class="take">{l.take}</p>
+          <p>{l.take}</p>
         </li>
       ))}
     </ol>
   </section>
 
   <section class="chapter" id="board" aria-labelledby="board-h">
-    <h2 id="board-h"><span class="num">03</span> the board</h2>
-    <p class="note">
-      <code>/crew:board</code> writes <code>.crew/board.html</code> from your tickets and crew's own state. Running cards
-      show the worker's latest line and its cost so far. Review cards show CI. Two branches that touch the same file
-      say so before they collide.
-    </p>
+    <h2 id="board-h"><span class="num">03</span> the board <span class="h-aside"><Icon name="board" /> who is on what, what it costs, what collides</span></h2>
     <figure class="shot">
       <a href={board.src} aria-label="Open the board screenshot at full size"><Image src={board} alt="The crew board for a demo shop project: six columns (backlog, ready, running, needs you, review, done). Running cards for stripe-webhook on sonnet and coupon-codes on haiku show their last tool call and cost; order-emails needs you for a permission prompt; cart-badge waits to land and conflicts with coupon-codes in cart.py." widths={[720, 1440, 2880]} sizes="(max-width: 1200px) 100vw, 1180px" loading="lazy" /></a>
-      <figcaption>Demo project with synthetic tickets, claude palette (also workshop, terminal and concrete). Tap to open full size.</figcaption>
+      <figcaption><code>/crew:board</code> · demo project, synthetic tickets · tap for full size</figcaption>
     </figure>
-    <p class="note">
-      In every session of the project, a band above the prompt says the same thing in one line, and a toast fires
-      when a worker finishes, blocks or fails:
-    </p>
     <p class="band band--static">⛭ crew · 3 working (haiku, sonnet) · 1 to land · 1 event · crew-board</p>
   </section>
 
   <section class="chapter" id="events" aria-labelledby="events-h">
-    <h2 id="events-h"><span class="num">04</span> events come to you</h2>
-    <p class="note">
-      Workers report their own outcome from a Stop hook. A watcher that costs no tokens catches what a hook cannot:
-      permission prompts, crashes, stalls, runaway spend. Your next turn starts with the most urgent one.
-    </p>
+    <h2 id="events-h"><span class="num">04</span> events come to you <span class="h-aside"><Icon name="bell" /> the most urgent starts your next turn</span></h2>
     <ul class="log">
       {events.map((e) => (
         <li>
@@ -227,61 +223,50 @@ crew:reviewer → DONE
     </ul>
   </section>
 
-  <section class="chapter" id="routing" aria-labelledby="routing-h">
-    <h2 id="routing-h"><span class="num">05</span> haiku first, escalate on evidence</h2>
-    <div class="split">
-      <div>
-        <ol class="ladder" aria-label="Model ladder with API list prices per million tokens">
-          {ladder.map((m) => (
-            <li>
-              <b>{m}</b>
-              <span>{usd(price(m).in)} in · {usd(price(m).out)} out</span>
-            </li>
-          ))}
-        </ol>
-        <p class="note">
-          Every ticket starts at the bottom unless a rule says otherwise. <code>crew-run --escalate</code> moves a failed
-          ticket one rung up in the same worktree, with the failure in its brief. <code>crew-status</code> flags labels
-          haiku keeps failing, so you can start them higher. Prices are API list prices per million tokens; on a plan
-          they are for comparing, not billing.
-        </p>
-      </div>
-      <figure class="file">
-        <figcaption><a href={blob("templates/dispatch.json")}>templates/dispatch.json</a> (excerpt)</figcaption>
-        <pre><code>{dispatchShown}</code></pre>
-      </figure>
-    </div>
-  </section>
+  <div class="duo">
+    <section class="chapter" id="routing" aria-labelledby="routing-h">
+      <h2 id="routing-h"><span class="num">05</span> haiku first</h2>
+      <ol class="ladder" aria-label="Model ladder with API list prices per million tokens">
+        {ladder.map((m) => (<li><b>{m}</b><span>{usd(price(m).in)} in · {usd(price(m).out)} out</span></li>))}
+      </ol>
+      <p class="dim small"><Icon name="coin" /> escalate on failure, same worktree · <code>budget_usd</code> stops runaways · <a href={blob("templates/dispatch.json")}>dispatch.json</a></p>
+    </section>
 
-  <section class="chapter" id="landing" aria-labelledby="landing-h">
-    <h2 id="landing-h"><span class="num">06</span> nothing lands that loses work</h2>
-    <p class="note">
-      <code>crew-land</code> removes a worktree only after the work is safe on a branch, a PR or your main branch.
-      When it refuses, it removes nothing and says what to run next. Guards block force-push, <code>reset --hard</code>,
-      <code>clean -f</code> and <code>rm -rf</code> with a dry-run of what they would hit. No deny lists.
-    </p>
-    <pre class="refusals">{refusals.map((r) => <span class="ln"><span class="bad">{r.slice(0, 8)}</span>{r.slice(8)}</span>)}</pre>
-  </section>
+    <section class="chapter" id="landing" aria-labelledby="landing-h">
+      <h2 id="landing-h"><span class="num">06</span> nothing lands that loses work</h2>
+      <pre class="refusals">{refusals.map((r) => <span class="ln"><span class="bad">{r.slice(0, 8)}</span>{r.slice(8)}</span>)}</pre>
+      <p class="dim small"><Icon name="shield" /> refuses, removes nothing, says what to run next · guards block force-push, <code>reset --hard</code>, <code>rm -rf</code></p>
+    </section>
+  </div>
 
   <section class="chapter" id="offload" aria-labelledby="offload-h">
-    <h2 id="offload-h"><span class="num">07</span> ask another model</h2>
-    <p class="note">
-      <code>/crew:offload</code> sends a read-only question to <b>opencode</b>, <b>agy</b> (Antigravity) or
-      <b>codex</b> (sandboxed read-only) with a timeout. It refuses prompts that look like they carry a secret and
-      cuts long answers with a note saying where the full one is saved.
-    </p>
+    <h2 id="offload-h"><span class="num">07</span> ask another model <span class="h-aside"><Icon name="chat" /> read-only, with a timeout</span></h2>
+    <ul class="chips">{["opencode", "agy", "codex"].map((t) => <li><Icon name="terminal" size={16} /> {t}</li>)}</ul>
     <pre class="cmdline"><span class="ps" aria-hidden="true">$ </span>crew-offload codex "where does crew-land decide to refuse?"</pre>
   </section>
 
-  <section class="chapter" id="needs" aria-labelledby="needs-h">
-    <h2 id="needs-h"><span class="num">08</span> what it needs</h2>
-    <dl class="needs">
-      <div><dt>required</dt><dd>Claude Code, git, jq, python3, bash</dd></div>
-      <div><dt>workers</dt><dd><b>hc</b> (Herdr core, shows in the Herdr app), else herdr, else tmux</dd></div>
-      <div><dt>optional</dt><dd>gh for PRs and GitHub issues; opencode, agy, codex for offload</dd></div>
-      <div><dt>tested</dt><dd>end to end on macOS. Linux, WSL and Git Bash run the same scripts and are not yet tested.</dd></div>
-    </dl>
-    <p class="cta"><a class="btn" href={withBase("guide/")}>read the guide</a> <a class="btn btn--ghost" href={cfg.repoUrl}>source on GitHub</a></p>
+  <section class="chapter" id="setup" aria-labelledby="setup-h">
+    <h2 id="setup-h"><span class="num">08</span> install everything <span class="h-aside"><Icon name="download" /> requirements, then two commands</span></h2>
+    <div class="os">
+      {os.map((o, i) => <><input type="radio" name="os" id={`os-${o.id}`} checked={i === 0} class="sr" /><label for={`os-${o.id}`}><Icon name={o.icon} size={16} /> {o.name}</label></>)}
+      {os.map((o) => (
+        <div class={`os__panel os__${o.id}`}>
+          <div class="install__bar"><span>{o.name}</span><button type="button" class="copy" data-copy={o.lines.map((l) => l[1]).join("\n")}>copy all</button></div>
+          <dl>{o.lines.map((l) => <div><dt>{l[0]}</dt><dd><code>{l[1]}</code></dd></div>)}</dl>
+        </div>
+      ))}
+    </div>
+    <ol class="then">
+      <li><span class="loop__n">1</span><span>requirements above</span></li>
+      <li><span class="loop__n">2</span><span><code>{install[0]}</code><br /><code>{install[1]}</code></span></li>
+      <li><span class="loop__n">3</span><span><code>crew-init</code> in a project's Claude session</span></li>
+    </ol>
+    <details class="more">
+      <summary>offload targets (optional)</summary>
+      <dl>{offload.map((l) => <div><dt>{l[0]}</dt><dd><code>{l[1]}</code></dd></div>)}</dl>
+    </details>
+    <p class="dim small">tested end to end on macOS · Linux, WSL and Git Bash run the same scripts, not yet tested · on Windows, run crew from Git Bash</p>
+    <p class="cta"><a class="btn" href={withBase("guide/usage/")}><Icon name="book" /> how to use it</a> <a class="btn btn--ghost" href={withBase("guide/")}><Icon name="list" /> full guide</a> <a class="btn btn--ghost" href={cfg.repoUrl}>github</a></p>
   </section>
 
   <form class="prompt" data-prompt action={withBase("guide/")} method="get" role="search" aria-label="Jump to a section">
