@@ -1,8 +1,12 @@
 {
   "model": "claude-sonnet-5",
+  "autoCompactWindow": 200000,
+  "skillOverrides": {
+    "ship-local": "off"
+  },
   "statusLine": {
     "type": "command",
-    "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/statusline.sh\"",
+    "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/statusline.sh\"",
     "padding": 1
   },
   "permissions": {
@@ -22,12 +26,6 @@
       "Bash(git merge *)",
       "Bash(npm run *)",
       "Bash(npx ctx7 *)"
-    ],
-    "deny": [
-      "Bash(git push --force*)",
-      "Bash(git reset --hard*)",
-      "Bash(git clean *)",
-      "Bash(rm -rf *)"
     ]
   },
   "hooks": {
@@ -36,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/session-start.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh\""
           }
         ]
       }
@@ -47,7 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/notify.sh\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/notify.sh\"",
             "async": true
           }
         ]
@@ -59,16 +57,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/log-bash.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/log-bash.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/pre-deploy-guard.sh\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-deploy-guard.sh\"",
             "timeout": 300000
           },
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/git-guard.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/git-guard.sh\"",
+            "onFailure": "block"
           }
         ]
       },
@@ -77,7 +76,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/privacy-guard.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/privacy-guard.sh\"",
+            "onFailure": "block"
           }
         ]
       }
@@ -88,7 +88,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/auto-format.sh\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto-format.sh\"",
             "async": true
           }
         ]
@@ -99,7 +99,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/keep-going.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/keep-going.sh\""
           }
         ]
       },
@@ -107,7 +107,25 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(case \"$CLAUDE_PROJECT_DIR\" in /mnt/*) printf '%s' \"$CLAUDE_PROJECT_DIR\";; *) wslpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\";; esac)/.claude/hooks/crew-stop-check.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/crew-stop-check.sh\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/usage-checkpoint.sh\""
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-compact.sh\""
           }
         ]
       }

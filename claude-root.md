@@ -72,7 +72,6 @@ Anything built here that talks back to Claude (hooks, agent defs, skills, subage
 | `du` | `dust` | visual, faster |
 | `ps` | `procs` | readable, colorized |
 
-GitHub/GitLab ops: `gh` / `glab` CLI only, never raw API calls.
 
 ## RTK — token-compressed command proxy
 

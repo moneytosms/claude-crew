@@ -2,7 +2,8 @@
 # crew-doctor — check deps for the selected (or given) backend.
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BACKEND="${1:-${CREW_BACKEND:-herdr}}"
+source "$CREW_ROOT/lib/backend.sh" 2>/dev/null || true
+BACKEND="$(crew_backend_resolve "${1:-${CREW_BACKEND:-auto}}")" || exit 1
 
 ok=0
 check() {
@@ -20,6 +21,9 @@ check jq
 check gh
 
 case "$BACKEND" in
+  hc)
+    check hc
+    ;;
   herdr)
     check herdr
     if command -v herdr >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
@@ -39,10 +43,15 @@ case "$BACKEND" in
     check tmux
     ;;
   *)
-    echo "error: unknown backend '$BACKEND' (want tmux|herdr)" >&2
+    echo "error: unknown backend '$BACKEND' (want auto|hc|herdr|tmux)" >&2
     exit 1
     ;;
 esac
+
+# not a hard dep: crew's ticket workflow uses it; doctor nags until installed
+if ! claude plugin list 2>/dev/null | grep -q 'mattpocock-skills@'; then
+  echo "  WARN mattpocock-skills not installed: claude plugin install mattpocock-skills@claude-plugins-official"
+fi
 
 git -C "$CREW_ROOT/.." rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "  MISSING not inside a git repo"; ok=1; }
 

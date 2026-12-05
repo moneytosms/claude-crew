@@ -74,14 +74,20 @@ if ($LASTEXITCODE -ne 0) {
 }
 $ErrorActionPreference = "Stop"
 
-# ── 6. mattpocock/skills ──────────────────────────────────────────────────────
-Write-Info "Installing mattpocock/skills..."
-# Select: grill-me, handoff, tdd, git-guardrails-claude-code, write-a-skill
+# ── 6. mattpocock/skills (ticket workflow: /to-spec, /to-tickets, /triage) ──
 $ErrorActionPreference = "Continue"
-npx --yes skills@latest add mattpocock/skills
-if ($LASTEXITCODE -ne 0) {
-  Write-Warn "Failed — run manually: npx skills@latest add mattpocock/skills"
+if ((claude plugin list 2>$null) -match 'mattpocock-skills@') {
+  Write-Info "mattpocock-skills already installed."
+} else {
+  $ans = Read-Host "Install mattpocock-skills plugin (crew's ticket workflow)? [Y/n]"
+  if ($ans -match '^[Nn]') {
+    Write-Warn "Skipped. Later: claude plugin install mattpocock-skills@claude-plugins-official"
+  } else {
+    claude plugin install mattpocock-skills@claude-plugins-official
+    if ($LASTEXITCODE -ne 0) { Write-Warn "Failed. Run: claude plugin install mattpocock-skills@claude-plugins-official" }
+  }
 }
+Write-Info "Per project, run /setup-matt-pocock-skills once to pick the issue tracker (GitHub or local)."
 $ErrorActionPreference = "Stop"
 
 # ── 7. Hooks + crew note (Windows) ────────────────────────────────────────────

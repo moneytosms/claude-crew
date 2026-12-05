@@ -48,12 +48,18 @@ info "Installing Ponytail..."
 claude plugin marketplace add DietrichGebert/ponytail \
   || warn "Ponytail failed — install manually: claude plugin marketplace add DietrichGebert/ponytail"
 
-# ── 6. mattpocock/skills ──────────────────────────────────────────────────────
-info "Installing mattpocock/skills..."
-# Try non-interactive first, fall back to interactive
-npx --yes skills@latest add mattpocock/skills \
-  || warn "mattpocock/skills failed — run manually: npx skills@latest add mattpocock/skills"
-# Select: grill-me, handoff, tdd, git-guardrails-claude-code, write-a-skill
+# ── 6. mattpocock/skills (ticket workflow: /to-spec, /to-tickets, /triage) ──
+if claude plugin list 2>/dev/null | grep -q 'mattpocock-skills@'; then
+  info "mattpocock-skills already installed."
+else
+  read -r -p "Install mattpocock-skills plugin (crew's ticket workflow)? [Y/n] " ans </dev/tty || ans=y
+  case "${ans:-y}" in
+    [Nn]*) warn "Skipped. Later: claude plugin install mattpocock-skills@claude-plugins-official" ;;
+    *) claude plugin install mattpocock-skills@claude-plugins-official \
+         || warn "Failed. Run: claude plugin install mattpocock-skills@claude-plugins-official" ;;
+  esac
+fi
+info "Per project, run /setup-matt-pocock-skills once to pick the issue tracker (GitHub or local)."
 
 # ── 7. Make hooks + crew scripts executable ───────────────────────────────────
 info "Making hooks and crew scripts executable..."

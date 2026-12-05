@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crew-spawn <slug> "<task prompt>" [--branch NAME] [--backend tmux|herdr]
+# crew-spawn <slug> "<task prompt>" [--branch NAME] [--backend auto|hc|herdr|tmux]
 #            [--delivery direct-pr|local-only]
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,11 +20,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$SLUG" ] && [ -n "$PROMPT" ] || { echo "usage: crew-spawn <slug> \"<task prompt>\" [--branch NAME] [--backend tmux|herdr] [--delivery direct-pr|local-only]" >&2; exit 1; }
+[ -n "$SLUG" ] && [ -n "$PROMPT" ] || { echo "usage: crew-spawn <slug> \"<task prompt>\" [--branch NAME] [--backend auto|hc|herdr|tmux] [--delivery direct-pr|local-only]" >&2; exit 1; }
 case "$DELIVERY" in direct-pr|local-only) ;; *) echo "error: --delivery must be direct-pr or local-only" >&2; exit 1 ;; esac
 
-export CREW_BACKEND="${CREW_BACKEND:-herdr}"
 source "$CREW_ROOT/lib/backend.sh"
+export CREW_BACKEND
 
 "$CREW_ROOT/bin/crew-doctor" "$CREW_BACKEND" >&2 || { echo "error: crew-doctor reported missing deps for backend '$CREW_BACKEND'" >&2; exit 1; }
 
@@ -73,4 +73,8 @@ crew_backlog_append "$(jq -n \
   '{id:$id, slug:$slug, branch:$branch, worktree_path:$wt, backend:$backend, target:$target, delivery_mode:$delivery, status:"in-flight", created_at:$t, updated_at:$t}')"
 
 echo "spawned $TASK_ID"
-echo "attach: ${CREW_BACKEND}=herdr -> herdr attach --session ${CREW_HERDR_SESSION:-crew}; tmux -> tmux attach -t crew \\; select-window -t crew:$SLUG" >&2
+case "$CREW_BACKEND" in
+  hc)    echo "watch: Herdr app, space '$CREW_HC_SPACE' tab '$SLUG' (or: hc attach $TARGET)" >&2 ;;
+  herdr) echo "attach: herdr attach --session ${CREW_HERDR_SESSION:-crew}" >&2 ;;
+  tmux)  echo "attach: tmux attach -t crew \\; select-window -t crew:$SLUG" >&2 ;;
+esac

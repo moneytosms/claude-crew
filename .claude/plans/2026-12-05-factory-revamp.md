@@ -1,0 +1,207 @@
+# claude-crew revamp: solo software factory
+
+Status: **Phase 0 done** (2026-12-05). Phases 1-4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+
+## Goal
+
+Turn claude-crew into a cheap, low-touch, self-contained solo-dev software factory:
+tickets in, a board you can watch, workers visible in the Herdr app, every worker on the
+cheapest model that can do the job, built on native Claude Code features. One way to do each thing.
+
+## Constraints
+
+- Native first: plugins, hooks, `claude -w` worktrees, built-in `/code-review`, `/simplify`, `/loop`.
+- No agent teams (cost). No pstack. Delegate skill stays personal (skillshare), never in this repo.
+- Self-contained: every hook, mod, agent, setting and script the product needs ships in this repo.
+- Cheap: no per-tool-call hook unless it blocks real damage. No canary text tax.
+- Trust the model: no blanket rules or deny lists. Hooks block only destructive actions, with a reason.
+- Any OS: macOS (bash 3.2 `/bin/sh`), Linux (dash `/bin/sh`), WSL, Git Bash on Windows.
+- Ticket workflow = Matt Pocock's skills. Crew asks to install them by default. Reuse his tracker config, never a second ticket format.
+
+## Phase 0: done and verified
+
+| Change | Files | Verified |
+|---|---|---|
+| Hook/statusline path wrapper broke bash 3.2 (`case ... )` inside `$( )`). Now `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh"` | `.claude/settings.json`, `crew/settings.snippet.json` | every Stop/PreCompact/SessionStart command run via `/bin/sh -c`: exit 0, empty stderr; every hook path exists |
+| `/ship` conflict: `"skillOverrides": {"ship-local": "off"}`. Keeps local gate + built-in `/steward` | `.claude/settings.json` | `/ship` now listed as a loaded skill in-session |
+| Smaller compaction window: `"autoCompactWindow": 200000` (min allowed 100k) | `.claude/settings.json` | setting per docs; takes effect on restart |
+| PreCompact hook: tells the summary to keep modified files, commands run, open questions, ticket + next step; lists uncommitted files | `.claude/hooks/pre-compact.sh` | output checked |
+| Checkpoint before usage limit: statusline writes `rate_limits` to `.claude/state/usage.json`; Stop hook blocks once per window at >= `CREW_CHECKPOINT_AT` (85%) with "run /checkpoint" | `.claude/hooks/statusline.sh`, `.claude/hooks/usage-checkpoint.sh` | 91% fixture: blocks on 1st stop, silent on 2nd, silent when `stop_hook_active` |
+| Guards fail closed: `onFailure: "block"` on git-guard, privacy-guard | `.claude/settings.json` | |
+| Deny list removed (git-guard already blocks the same 4 commands, with reasons) | `.claude/settings.json` | |
+| hc backend; default backend `auto` = hc > herdr > tmux | `crew/lib/backend-hc.sh`, `crew/lib/backend.sh`, `crew/bin/crew-spawn`, `crew/bin/crew-doctor` | live hc 0.1.23: terminal created with `herdr.space`/`herdr.tab` labels, **Herdr app attached it** (app added `where` label), shell=dead, running=alive, kill=missing |
+| Crew asks to install mattpocock-skills (default Yes), doctor warns if missing | `install.sh`, `install.ps1`, `crew/bin/crew-doctor` | `bash -n`; doctor run |
+| pstack removed: plugin uninstalled, `cursor-plugins` marketplace removed, `~/claude-config/rules/pstack-models.md` deleted | global | `rg -i pstack` over both repos: none |
+| gh-only / no-raw-API rule deleted | `~/claude-config/CLAUDE.md:60`, `claude-root.md:75` | `rg -i 'raw api'`: none |
+| Runtime state ignored | `.gitignore` (`.claude/state/`, `crew/state/`) | |
+
+Delegate skill untouched at `~/.config/skillshare/skills/delegate` (symlinked into `~/.claude/skills`); none in this repo.
+
+### Platform gaps (Phase 0)
+
+- **Verified on macOS only.** Linux/WSL use the same plain `bash "..."` commands (no bashisms in `/bin/sh` part), not executed there yet.
+- **WSL + Herdr app:** hc inside WSL runs its own Linux core; a Windows-side Herdr app will not see it. Use the Linux Herdr app via WSLg, or herdr/tmux. Needs a test.
+- **Native Windows:** hooks run through Git Bash; `CLAUDE_PROJECT_DIR` is a `C:\` path (untested). `backend-hc.sh` lacks firstmate's Git Bash shell branch (code comment marks it).
+- **Pre-existing test failures on macOS** (same before Phase 0): `test-state.sh` needs `flock` (absent on macOS), `test-worktree-isolation.sh` trips on `/var` vs `/private/var`. Fixed in Phase 2.
+- `rate_limits` only exists for subscription plans and only after the first response; usage checkpoint is silent otherwise.
+
+## Decisions
+
+### 1. Setup location: ship crew as a Claude Code plugin (chosen)
+
+| Option | Verdict |
+|---|---|
+| Copy `.claude/` + `crew/` into every project (today) | drift, every update is a re-copy, hooks run twice with global ones |
+| One dedicated workspace dir holding projects | forces a folder layout, breaks existing repos |
+| Per-session env vars | invisible, easy to forget, hooks need persistent config |
+| **Plugin, marketplace = this repo** | native: hooks, agents, commands, mods all ship in a plugin; one install, `claude plugin update` to upgrade; enable per project |
+
+How it works: this repo is the marketplace and the dev checkout (`claude --plugin-dir .` while hacking on it).
+`crew init` in a project writes only `"enabledPlugins": {"crew@claude-crew": true}` plus per-project state
+(`.crew/`: dispatch overrides, runtime state, board). Tracker choice stays in Matt's `docs/agents/issue-tracker.md`.
+One project at a time is just "the repo you opened"; no env vars. Hooks use `${CLAUDE_PLUGIN_ROOT}`.
+Local-directory marketplaces work (your `sms-mods` uses `"source": "directory"`).
+To verify in Phase 1: whether a plugin can set `statusLine` (else `crew init` writes it) and how plugin `bin/` reaches PATH (else `crew` symlink at install).
+
+### 2. Multiplexer: hc > herdr > tmux (done in Phase 0)
+
+`CREW_BACKEND=auto` picks the first installed. hc is the only one the Herdr app shows.
+
+### 3. Board: local HTML page + one-line mod band (default accepted)
+
+`crew board` renders tracker + `.crew/state/log.jsonl`: ready, running (ticket, model, terminal), review, done, blocked.
+Works on WSL and with a GitHub tracker. Orchestrator is the only writer.
+
+### 4. Workers: separate interactive `claude` sessions in hc terminals (chosen)
+
+- In-process background subagents **cannot** appear in hc: they live inside the main Claude process.
+- Headless `claude -p` (delegate-style) in an hc terminal shows a blank pane until it ends, and a permission prompt stalls it invisibly.
+- **Interactive `claude` launched directly by hc** shows the live TUI in the app, takes steering via `hc send`,
+  and hc reports `idle/working/blocked` itself, so `hc wait --children any` replaces the poll loop at zero tokens.
+  One launch line, no typed-in prompt, no 5s sleep:
+  `hc run --bg --json --no-parent --outlive-parent --no-notify --label herdr.space=crew-<repo> --label herdr.tab=<ticket> claude -w crew-<ticket> --model <routed> "<brief pointer>"`
+  `claude -w` makes the worktree natively, so `worktree.sh` mostly goes.
+- Cost equals a subagent (fresh context per ticket). Subagents stay only for the orchestrator's own quick read-only lookups (scout on haiku).
+
+### 5. Compaction + usage checkpoint (done in Phase 0)
+
+`autoCompactWindow` 200k (tunable), PreCompact keeps the important bits, Stop hook forces `/checkpoint` at 85% of the 5h or 7d window.
+Phase 2: workers get the same hooks via the plugin, so each worker checkpoints into its own worktree.
+
+### 6. Improvements (added, default yes)
+
+- **Haiku first, escalate on evidence** (replaces the static table):
+  1. Each ticket is the routing unit. At triage, haiku tags it `size:s|m|l`. Rules in `crew/config/dispatch.json` map labels/size to `{model, effort}`: s and m go to haiku, l goes to sonnet, spec/wayfinder work goes to opus.
+  2. A haiku worker that ends BLOCKED/FAILED, or whose diff fails the verifier twice, is re-dispatched on sonnet **with the failure log**. Never guess up front.
+  3. `log.jsonl` records model, outcome, escalations per label. Doctor flags a label whose haiku failure rate passes 30% so its rule can start on sonnet.
+  4. Haiku also does triage, board writes, verification, commit/PR text, log triage. `CLAUDE_CODE_SUBAGENT_MODEL=haiku` so unspecified subagents default cheap. Main session stays sonnet.
+  5. Haiku succeeds when briefs are tight: one scout pass writes shared notes once (Matt's implement-spec pattern), workers get pointers, never re-explore. Shared brief prefix keeps prompt cache warm.
+- **Typed outcomes** DONE / FLAWED / BLOCKED / FAILED. Only DONE lands. FLAWED appends to `.crew/lessons.md`, which feeds future briefs (Vercel factory rule).
+- **`crew land` refuses** unless pushed + PR open, or merged. Fixes the teardown work-loss bug.
+- **Turn-end guard** (firstmate): Stop blocks while workers run and no `hc wait` is armed.
+- **Offload lane:** `crew offload <opencode|agy|codex>` read-only, with timeout, secret check, truncation hint. agy is installed; Phase 3 confirms its flags.
+- **Optional deps:** `quota-axi` (offload routes to whichever provider has quota when Claude's 5h window is high), `gh-axi` (fewer tokens on GitHub tracker ops). Used if present, never required.
+- **Global dedupe:** drop the global git-guard/privacy-guard/atuin duplicates and ~30 dead deny entries in `~/claude-config/settings.json`, so plugin hooks don't run twice.
+- **Character, capped:** crew voice only in statusline, toasts, board; never in commits, PRs, code.
+
+### 7. pstack and delegate (done in Phase 0)
+
+pstack fully removed. Delegate left exactly where it is.
+
+### 8. Name: keep claude-crew (default)
+
+## Audit (status after Phase 0; action lands in the phase shown)
+
+### Hooks
+
+| Hook | Status | Action |
+|---|---|---|
+| statusline.sh | fixed, writes usage | keep; add crew line (P3) |
+| session-start.sh | fixed | keep; print board frontier + live workers (P2) |
+| notify.sh | fixed | keep |
+| git-guard.sh, privacy-guard.sh | fixed, fail closed | keep one copy (plugin); global copies removed (P1) |
+| auto-format.sh | fixed, inert until fmt set | keep; read fmt from CLAUDE.md Stack (P2) |
+| usage-checkpoint.sh, pre-compact.sh | new | keep |
+| log-bash.sh | dup of atuin/transcript | remove (P1) |
+| pre-deploy-guard.sh | inert, 300s timeout | remove (P1) |
+| keep-going.sh | canary nudge | remove + Canary section (P1) |
+| crew-stop-check.sh | queue only filled by crew-watch | replace with turn-end guard (P2) |
+| (new) worker Stop hook | | worker appends outcome + cost to `log.jsonl` (P2) |
+
+### Commands
+
+| Command | Action |
+|---|---|
+| /ship | keep (only land path), absorbs /pr (P1) |
+| /commit, /checkpoint | keep |
+| /plan, /batch, /review, /verify | remove: built-ins / Matt skills cover them (P1) |
+| /spawn, /crew-status, /crew-send, /crew-teardown | merge into `/crew run|status|send|land|board` (P2) |
+
+### Agents
+
+| Agent | Action |
+|---|---|
+| ReadOnly + Researcher | merge into `scout` (haiku, read + web, no writes) |
+| BuildValidator + LogAnalyzer | merge into `verifier` (haiku) |
+| CodeReviewer | becomes `reviewer` (sonnet): diff vs ticket acceptance only |
+| DocWriter | remove; docs are part of each ticket's done-criteria |
+
+Model aliases (`haiku`, `sonnet`, `opus`) everywhere; `claude-haiku-4-5-20251001` and `claude-sonnet-5` pins go.
+
+### crew/ scripts
+
+| Part | Action |
+|---|---|
+| crew-spawn | rewrite: one `hc run ... claude -w` line, routed model (P2) |
+| crew-teardown | rewrite as `crew land` with refusal (P2) |
+| crew-watch + wake.sh | replace with `hc wait`/`hc events` (tmux/herdr keep a light poll) (P2) |
+| state.sh | `mkdir` lock instead of `flock` (P2) |
+| backend-hc.sh | added (P0); Git Bash branch later |
+| backend-herdr.sh, backend-tmux.sh | keep as fallbacks; drop 6 unused fns (P1) |
+| worktree.sh | shrink to non-hc fallback (P2) |
+| tests | fix 2 macOS failures; add land-refusal, board parser, dispatch rules (P2) |
+
+### Docs, install, other
+
+| Item | Action |
+|---|---|
+| README, SKILLS, ONBOARDING, docs/index.html | rewrite (P4) |
+| install*.sh/ps1 (4) | replace with plugin install + `crew init` (P1/P4) |
+| claude-root.md, rules/example.md | move to `templates/` (P1) |
+| CLAUDE.md | fill for claude-crew itself (P1) |
+| workflows/, output-styles/, .mcp.json | remove (P1) |
+| caveman install step | remove (dropped upstream) (P1) |
+
+## Phases
+
+| Phase | Work | Verify |
+|---|---|---|
+| 0 Fix | done | see table above |
+| 1 Prune + package | removals above; repo becomes plugin (`.claude-plugin/`, `${CLAUDE_PLUGIN_ROOT}` hooks); global dedupe | `claude plugin validate .`; `rg -i 'canary\|keep-going\|log-bash\|pre-deploy'` empty; plugin loads in a scratch project |
+| 2 Core | agents (scout, verifier, reviewer), dispatch.json + escalation, `/crew` + `crew` CLI, hc launch line, `crew land`, turn-end guard, worker Stop hook | tests green on macOS + Linux container; one haiku ticket end-to-end in the Herdr app |
+| 3 View | `crew board`, statusline crew line, mod band, offload lane (opencode, agy, codex) | board on local + GitHub sample; `crew offload agy` answers a read-only question |
+| 4 Ship | `crew init`, docs, `docs/AUDIT.md`, `docs/ROUTE.md` | fresh machine path: install plugin, `crew init`, `/to-tickets`, `/crew run` lands one ticket |
+
+## Acceptance Criteria
+
+- [x] No hook errors; every hook command points at an existing script.
+- [x] No `/ship` load warning.
+- [x] pstack gone; delegate untouched and not in repo.
+- [x] gh-only rule gone; only hook blocks remain.
+- [x] Compaction at 200k with PreCompact preservation; checkpoint forced before usage limit.
+- [x] Workers created by crew appear in the Herdr app (hc backend).
+- [x] Crew prompts to install mattpocock-skills.
+- [ ] `docs/AUDIT.md`, `docs/ROUTE.md`, board, routing, offload (Phases 1-4).
+
+## Route recommendation (becomes docs/ROUTE.md)
+
+Crew is a **plugin-shaped thin layer over native Claude Code + Matt's ticket skills + hc**. Tickets are the unit of
+work and the tracker is the truth. The main session orchestrates and is the only board writer. Each ticket runs as its own
+interactive `claude` in an hc terminal you can watch in the Herdr app, on haiku unless evidence says otherwise.
+Why: the work is inspectable (you see every worker live), cheap (haiku first, escalation only on failure, no polling tokens),
+and small to maintain. From firstmate take only rule-based dispatch, the turn-end guard, refuse-on-ambiguity spawn and the
+hc backend; skip its 260-script, 8-harness breadth.
+
+## Open questions
+
+None blocking. Phase 1 starts on your go.

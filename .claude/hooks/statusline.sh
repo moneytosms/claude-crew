@@ -19,6 +19,12 @@ PCT=$(echo "$input" | jq -r '.context_window.used_percentage // 0' | cut -d. -f1
 FIVE_H=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
 WEEK=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
 
+# Hand usage to the Stop hook (usage-checkpoint.sh): hooks don't receive rate_limits, the statusline does.
+PROJ=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')
+if [ -n "$FIVE_H$WEEK" ] && mkdir -p "$PROJ/.claude/state" 2>/dev/null; then
+  echo "$input" | jq -c '.rate_limits' >"$PROJ/.claude/state/usage.json" 2>/dev/null
+fi
+
 DIRNAME="${DIR##*[/\\]}"
 [ -n "$REPO" ] || REPO="$DIRNAME"
 
