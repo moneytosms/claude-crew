@@ -45,6 +45,7 @@ OV=$(crew_overlaps "$SLUG")
   echo "note: $other also changes $files ($kind); after this lands: crew-send $other \"rebase on $(git -C "$ROOT" branch --show-current)\"" >&2
 done
 
+REF=""
 if [ -n "$ABANDON" ]; then
   NEW=abandoned
 else
@@ -59,10 +60,12 @@ else
       if [ "$state" != OPEN ] && [ "$state" != MERGED ]; then
         gh pr create --fill --head "$BRANCH" >&2 || refuse "no PR for '$BRANCH' and 'gh pr create' failed; nothing was removed"
       fi
+      REF=$(gh pr view "$BRANCH" --json url --jq .url 2>/dev/null)
       ;;
     local-only)
       [ -n "$MERGE" ] || refuse "local-only: rerun with --merge to fast-forward '$BRANCH' into $(git -C "$ROOT" branch --show-current)"
       git -C "$ROOT" merge --ff-only "$BRANCH" >&2 || refuse "fast-forward of '$BRANCH' failed (diverged?); nothing was removed"
+      REF=$(git -C "$ROOT" rev-parse --short HEAD)
       ;;
   esac
 fi
@@ -80,6 +83,8 @@ git -C "$ROOT" branch -d "$BRANCH" >/dev/null 2>&1 && echo "deleted merged branc
 
 crew_backlog_set_status "$ID" "$NEW"
 rm -f "$CREW_WAKE_DIR/$ID.json"
-crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" '{id:$id, slug:$slug, event:$s}')"
+COST=$(jq -rs --arg id "$ID" '[.[] | select(.id == $id) | .cost_usd // 0] | add // 0' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
+crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" --arg ref "$REF" --argjson a "$(jq -r '.attempt // 1' <<<"$ENTRY")" \
+  --argjson c "${COST:-0}" '{id:$id, slug:$slug, event:$s, ref:$ref, attempts:$a, cost_usd_total:$c}')"
 [ -f "$ROOT/.crew/board.html" ] && "$CREW_ROOT/bin/crew-board" --quiet
-echo "$NEW $SLUG ($DELIVERY)"
+echo "$NEW $SLUG ($DELIVERY)${REF:+: $REF}"

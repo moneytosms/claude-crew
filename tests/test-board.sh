@@ -28,6 +28,16 @@ eq review 1
 eq done 1      # 01 resolved
 grep -q 'Session cookie' .crew/board.html && grep -q 'blocked by 02' .crew/board.html || { echo "FAIL: ticket join" >&2; exit 1; }
 echo "ok: task joined to its ticket"
+# per-task page: live actions + todo checklist from the worktree
+mkdir -p .crew/state/tasks/1-a wt-cookie
+printf -- '- [x] parse cookie\n- [ ] expiry\n' >wt-cookie/.crew-todo.md
+echo '{"now":"edit auth.ts","todo":"1/2","recent":[{"t":"2026-12-05T10:01:00Z","a":"edit auth.ts"}]}' >.crew/state/tasks/1-a/live.json
+jq --arg wt "$PWD/wt-cookie" 'map(if .id == "1-a" then .worktree_path = $wt else . end)' .crew/state/backlog.json >b.tmp && mv b.tmp .crew/state/backlog.json
+"$CREW_ROOT/bin/crew-board" >/dev/null
+P=.crew/task/cookie.html
+[ -f "$P" ] && grep -q 'parse cookie' "$P" && grep -q 'edit auth.ts' "$P" && grep -q 'crew-ask cookie' "$P" || { echo "FAIL: task page" >&2; exit 1; }
+grep -q 'href="task/cookie.html"' .crew/board.html && grep -q 'todo 1/2' .crew/board.html || { echo "FAIL: card link/todo" >&2; exit 1; }
+echo "ok: task page with todo, actions, ask command"
 # GitHub tracker: a fresh issues.json cache is used without calling gh
 cat >.crew/state/issues.json <<'J'
 [{"number":7,"title":"Add search","state":"OPEN","labels":[{"name":"ready-for-agent"}],"url":"https://github.com/o/r/issues/7"},

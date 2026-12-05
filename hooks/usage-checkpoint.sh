@@ -3,6 +3,7 @@
 # (default 85%), make Claude write /checkpoint once per window before the limit cuts it off.
 # Usage comes from .claude/state/usage.json, written by statusline.sh (hooks don't get rate_limits).
 set -uo pipefail
+[ -f "${CLAUDE_PROJECT_DIR:-.}/.crew-task" ] && exit 0  # crew worker: the orchestrator checkpoints, workers just stop
 STATE="${CLAUDE_PROJECT_DIR:-.}/.claude/state"
 INPUT=$(cat)
 [ "$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null)" = "true" ] && exit 0

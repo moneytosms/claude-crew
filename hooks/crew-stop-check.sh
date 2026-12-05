@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # crew-stop-check.sh: orchestrator Stop hook. Zero cost when the project has no crew state.
 #  1. Pending wake events (worker done/blocked/failed/idle, permission prompt, crash, stall): continue the
-#     turn once with the most urgent one so Claude acts on it. Consumed events are deleted.
+#     turn once with all of them, most urgent first, each with its next command. Consumed events are deleted
+#     (they are already in log.jsonl: crew_wake_write logs every event).
 #  2. Turn-end guard: workers in flight but no live crew-watch means nobody would notice them finish
 #     or hang, so block once and say how to re-arm it.
 set -uo pipefail
@@ -15,15 +16,17 @@ INPUT=$(cat)
 shopt -s nullglob
 EVENTS=("$STATE"/wake-queue/*.json)
 if [ ${#EVENTS[@]} -gt 0 ]; then
-  rank() { case "$(jq -r .class "$1")" in signal) echo 0 ;; stale) echo 1 ;; *) echo 2 ;; esac; }
-  BEST=""; BR=9
-  for f in "${EVENTS[@]}"; do r=$(rank "$f"); [ "$r" -lt "$BR" ] && { BR=$r; BEST=$f; }; done
-  SLUG=$(jq -r --arg id "$(jq -r .task_id "$BEST")" '.[] | select(.id == $id) | .slug' "$STATE/backlog.json" 2>/dev/null)
-  MSG=$(jq -r --arg slug "${SLUG:-?}" --argjson more "$(( ${#EVENTS[@]} - 1 ))" \
-    '"crew: \($slug) (\(.class)): \(.reason)" + (if $more > 0 then " (+\($more) more: crew-status)" else "" end)' "$BEST")
-  rm -f "$BEST"
-  jq -n --arg r "$MSG. Next: DONE -> /crew:land ${SLUG:-<slug>}; BLOCKED or idle -> crew-send; FAILED or stale -> crew-run --escalate ${SLUG:-<slug>}." \
-    '{decision:"block", reason:$r}'
+  # All pending events in one continuation, most urgent first, each with its next command.
+  MSG=$(jq -rs '
+    def next: if .class == "signal" and (.reason | test("reported DONE")) then "/crew:land \(.slug)"
+      elif .class == "signal" and (.reason | test("reported BLOCKED")) then "crew-send \(.slug) \"<answer>\""
+      elif .class == "idle" then "crew-ask \(.slug) \"what is it waiting for?\" or crew-send \(.slug) \"<answer>\""
+      elif .class == "signal" and (.reason | test("permission prompt")) then "answer the prompt in its tab"
+      else "crew-run --escalate \(.slug) \"<what went wrong>\"" end;
+    map(. + {slug: (.task_id | sub("^[0-9]+-"; "")), r: ({signal: 0, stale: 1}[.class] // 2)}) | sort_by(.r)
+    | "crew: \(length) event(s)\n" + (map("- \(.slug) (\(.class)): \(.reason). Next: \(next)") | join("\n"))' "${EVENTS[@]}")
+  rm -f "${EVENTS[@]}"
+  jq -n --arg r "$MSG" '{decision:"block", reason:$r}'
   exit 0
 fi
 

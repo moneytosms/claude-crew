@@ -2,6 +2,7 @@
 # test-state.sh — backlog append/status/get and wake-write round-trip
 # against a scratch CREW_STATE_DIR. No framework, plain assert-and-exit.
 set -euo pipefail
+export CREW_NO_NOTIFY=1
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 TMP=$(mktemp -d)

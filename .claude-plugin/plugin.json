@@ -1,6 +1,6 @@
 {
   "name": "crew",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Solo-dev software factory for Claude Code: tickets in, visible workers in Herdr (hc), haiku-first routing, guards and checkpoints.",
   "author": {
     "name": "moneytosms"

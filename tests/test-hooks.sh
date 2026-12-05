@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-hooks.sh: worker-stop outcome parsing and crew-stop-check events + turn-end guard, on fixtures.
 set -euo pipefail
+export CREW_NO_NOTIFY=1
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -16,7 +17,7 @@ stop() { jq -n --arg m "$1" --arg tp "$TMP/tr.jsonl" '{last_assistant_message:$m
 stop "Tests pass.
 CREW_BLOCKED: which table?"
 [ "$(crew_backlog_get 1-demo | jq -r .status)" = blocked ] || fail "BLOCKED status"
-[ "$(tail -1 "$CREW_STATE_DIR/log.jsonl" | jq -r '"\(.outcome) \(.reason) \(.tokens_in) \(.tokens_out)"')" = "BLOCKED which table? 15 7" ] || fail "log line"
+[ "$(jq -rs "[.[] | select(.outcome)][-1]" "$CREW_STATE_DIR/log.jsonl" | jq -r '"\(.outcome) \(.reason) \(.tokens_in) \(.tokens_out)"')" = "BLOCKED which table? 15 7" ] || fail "log line"
 echo "ok: worker-stop BLOCKED + tokens"
 
 stop 'All done.
@@ -34,6 +35,26 @@ OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$PROJ bash "$CREW_ROOT/hooks/crew-stop-chec
 [ -z "$(ls "$CREW_STATE_DIR/wake-queue")" ] || fail "event not consumed"
 echo "ok: stop-check surfaces and consumes event"
 
+crew_wake_write 1-demo idle "waiting"
+crew_backlog_append '{"id":"2-api","slug":"api","status":"in-flight"}'
+crew_wake_write 2-api signal "worker reported DONE"
+OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$PROJ bash "$CREW_ROOT/hooks/crew-stop-check.sh")
+R=$(jq -r .reason <<<"$OUT")
+[ "$(sed -n 2p <<<"$R")" = "- api (signal): worker reported DONE. Next: /crew:land api" ] || fail "batch order/next: $R"
+grep -q '^- demo (idle)' <<<"$R" && grep -q '2 event' <<<"$R" || fail "batch: $R"
+[ "$(jq -s '[.[] | select(.event == "wake")] | length' "$CREW_STATE_DIR/log.jsonl")" -ge 3 ] || fail "wake events not logged"
+crew_backlog_set_status 2-api landed
+echo "ok: stop-check batches all events, most urgent first, and wakes are logged"
+
+# usage.py: last action + recent from a transcript with tool calls
+cat >"$TMP/tools.jsonl" <<'J'
+{"type":"assistant","timestamp":"2026-12-05T10:00:00Z","message":{"usage":{"output_tokens":3},"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/x/src/auth.ts"}}]}}
+{"type":"assistant","timestamp":"2026-12-05T10:01:00Z","message":{"content":[{"type":"text","text":"hm"},{"type":"tool_use","name":"Bash","input":{"command":"npm test\nmore","description":""}}]}}
+J
+U=$(python3 "$CREW_ROOT/lib/usage.py" "$TMP/tools.jsonl" haiku "$CREW_ROOT/templates/dispatch.json")
+[ "$(jq -r '"\(.now)|\(.recent | length)|\(.recent[0].a)|\(.out)"' <<<"$U")" = "run: npm test|2|edit auth.ts|3" ] || fail "usage actions: $U"
+echo "ok: usage.py reads the last action"
+
 crew_backlog_set_status 1-demo in-flight
 OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$PROJ bash "$CREW_ROOT/hooks/crew-stop-check.sh")
 grep -q 'crew-watch is not running' <<<"$OUT" || fail "turn-end guard: $OUT"
@@ -44,4 +65,8 @@ OUT=$(echo '{"stop_hook_active":true}' | CLAUDE_PROJECT_DIR=$PROJ bash "$CREW_RO
 OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$WT bash "$CREW_ROOT/hooks/crew-stop-check.sh")
 [ -z "$OUT" ] || fail "worker session must be skipped"
 echo "ok: loop guard and worker skip"
+mkdir -p "$WT/.claude/state"; echo '{"five_hour":{"used_percentage":99,"resets_at":1}}' >"$WT/.claude/state/usage.json"
+OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$WT bash "$CREW_ROOT/hooks/usage-checkpoint.sh")
+[ -z "$OUT" ] || fail "usage-checkpoint must skip workers"
+echo "ok: no forced checkpoint in workers"
 echo "all hook checks passed"

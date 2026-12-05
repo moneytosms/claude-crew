@@ -99,13 +99,16 @@ Other views:
 | View | What |
 |---|---|
 | `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Running cards show the worker's latest screen line and its cost so far; review cards show the PR's CI state; any card whose branch touches the same files as another open branch says so (`overlaps` or `CONFLICTS`). The header totals the API-equivalent spend. Refreshes every 10s; rewritten on every crew change. Four palettes (workshop, claude, terminal, concrete; claude is the dark default), saved in the browser. |
-| Band | One line above the prompt in every session of the project, and a toast when a worker finishes, blocks or fails. Shipped as a mod in the plugin; appears after `/reload-plugins` or a restart. |
-| `/crew:status` | Open tasks (model, attempt, live cost), pending events, overlapping branches, outcomes per model and label with tokens and cost, and the total. `crew-status --all` includes closed tasks. |
+| Task page | Click a running card: `.crew/task/<slug>.html` shows the worker's last action, its todo checklist, the last 20 actions, commits, changed and uncommitted files, its event timeline, and the commands to act on it. |
+| Band | One line above the prompt in every session of the project, then a line per running worker (up to 3): slug, todo progress, last action. A toast when a worker finishes, blocks or fails. Shipped as a mod in the plugin; appears after `/reload-plugins` or a restart. |
+| `/crew:ask` | `crew-ask <slug\|all> "<question>"`: a side question answered by haiku from a small status (brief, todo, last actions, commits, events). No tools, about a cent; the worker is not interrupted. `--context` prints the status without calling a model. |
+| Desktop alerts | Every event (DONE, BLOCKED, permission prompt, stale, over budget) also raises a desktop notification titled with the slug, so you can look away. `CREW_NO_NOTIFY=1` turns them off. |
+| `/crew:status` | Open tasks (model, attempt, live cost, todo, last action), pending events, overlapping branches, outcomes per model and label with tokens and cost, and the total. `crew-status --all` includes closed tasks. |
 | `hc attach <t>` | Jump into one worker's terminal from any shell. |
 
 ## Events and what to do
 
-Events reach the orchestrator by themselves: the worker's Stop hook and the watcher write `.crew/state/wake-queue/`, and the orchestrator's Stop hook continues your turn once with the most urgent one. A session sitting fully idle is not woken by a hook: the band's toast tells you, and the event waits for your next message.
+Events reach the orchestrator by themselves: the worker's Stop hook and the watcher write `.crew/state/wake-queue/`, and the orchestrator's Stop hook continues your turn once with all pending events, most urgent first, each with its next command. A session sitting fully idle is not woken by a hook: the band's toast tells you, and the event waits for your next message.
 
 | Event | Source | Do |
 |---|---|---|
@@ -136,6 +139,7 @@ Routing lives in `dispatch.json`: the plugin's `templates/dispatch.json`, or you
   "permission_mode": "auto",
   "flag_failure_rate": 0.3,
   "budget_usd": 3,
+  "worker_setup": "lean",
   "prices": { "haiku": { "in": 0.10, "out": 0.50, "cache_read": 0.01, "cache_write": 0.125 }, "sonnet": { ... }, "opus": { ... } }
 }
 ```
@@ -147,6 +151,7 @@ Haiku first, escalate on evidence:
 - `crew-run --escalate <slug> ["<note>"]` kills the worker, appends attempt N with the last outcome and your note to the brief, and relaunches the **same worktree** on the next model in `ladder`. The branch keeps the earlier attempt's commits.
 - Every outcome is logged with model, label, size and tokens. `crew-status` prints a `FLAG` when haiku fails more than `flag_failure_rate` of 3 or more runs on a label: add a rule so that label starts on sonnet.
 - **Cost:** `prices` (USD per million tokens, API list prices) turn each worker's transcript into an API-equivalent estimate: live on the board and in `crew-status`, and logged with every outcome. On a subscription you pay the plan; the number is for comparing models and tickets.
+- **Lean workers:** `worker_setup: "lean"` (default) starts workers with only project settings, no user plugins and no MCP servers (`--strict-mcp-config --setting-sources project,local`), which halves the context every turn pays for. Workers then do not get your user-level permission allowlist or user plugins. `"full"` starts them like your own session.
 - **Budget:** the watcher stops any worker whose estimate passes `budget_usd` for its attempt, keeps the worktree, and reports `FAILED: over budget`. `null` turns it off.
 - `env.CLAUDE_CODE_SUBAGENT_MODEL=haiku` (from `crew-init`) makes any subagent without a model run on haiku.
 
@@ -209,6 +214,8 @@ There are no permission deny lists. Everything else is allowed, or approved by a
 | `CREW_POLL_INTERVAL` | `30` | watcher poll, seconds |
 | `CREW_STALE_TIMEOUT` | `900` | seconds without progress before a stale event |
 | `CREW_CHECKPOINT_AT` | `85` | usage percent that forces a checkpoint |
+| `CREW_ASK_MODEL` | `haiku` | model `crew-ask` uses |
+| `CREW_NO_NOTIFY` | unset | `1` turns off desktop alerts for events |
 | `PROJECT_FMT` | Format line of `CLAUDE.md` | formatter command for auto-format |
 
 ## Files crew writes
@@ -218,9 +225,11 @@ All in the project, never in the plugin.
 | Path | What |
 |---|---|
 | `.crew/state/backlog.json` | tasks: slug, branch, worktree, backend, terminal, model, attempt, status |
-| `.crew/state/log.jsonl` | one line per start, outcome (with tokens and cost), escalation, land, offload |
+| `.crew/state/log.jsonl` | one line per start, outcome (with tokens and cost), event, question asked, escalation, land (with PR or commit and total cost), offload |
 | `.crew/state/tasks/<id>/brief.md` | the worker's brief |
-| `.crew/state/tasks/<id>/live.json`, `ci.json` | the worker's last screen line and cost; PR check cache |
+| `.crew/state/tasks/<id>/live.json`, `ci.json` | the worker's last screen line, last actions, todo progress and cost; PR check cache |
+| `.crew/task/<slug>.html` | per-task page |
+| `.crew/worktrees/<slug>/.crew-todo.md` | the worker's checklist (`- [ ]` / `- [x]`), excluded from git |
 | `.crew/state/overlaps.tsv` | open branches touching the same files |
 | `.crew/state/wake-queue/` | pending events |
 | `.crew/worktrees/<slug>/` | worker worktrees (`.crew-task` marks them) |

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# crew-ask <slug|all> "<question>" [--model M] [--context]
+# A cheap side question about one worker, or all of them: "why is it touching the schema?", "what's going on?".
+# Builds a small status (ticket brief, todo, last actions, commits, changed files, recent events) and asks a
+# one-off model with no tools, plugins or MCP. The worker is not interrupted; the orchestrator's context is untouched.
+#   --model M   default haiku (or CREW_ASK_MODEL)
+#   --context   print what the model would see and stop (no tokens spent)
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/state.sh"
+usage='usage: crew-ask <slug|all> "<question>" [--model M] [--context]'
+
+WHO=""; Q=""; MODEL=${CREW_ASK_MODEL:-haiku}; SHOW=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model) MODEL=$2; shift 2 ;;
+    --context) SHOW=1; shift ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) if [ -z "$WHO" ]; then WHO=$1; else Q="${Q:+$Q }$1"; fi; shift ;;
+  esac
+done
+[ -n "$WHO" ] || { echo "$usage" >&2; exit 1; }
+[ -n "$Q" ] || [ -n "$SHOW" ] || { echo "$usage" >&2; exit 1; }
+crew_state_init
+
+# status <entry-json> <full|short>: one task's status block
+status() {
+  local e=$1 depth=$2 id slug wt task_dir start live n
+  id=$(jq -r .id <<<"$e"); slug=$(jq -r .slug <<<"$e"); wt=$(jq -r '.worktree_path // ""' <<<"$e")
+  task_dir=$(crew_task_dir "$id"); live="$task_dir/live.json"
+  n=5; [ "$depth" = full ] && n=20
+  echo "## $slug"
+  jq -r '"status: \(.status) · model: \(.model // "?") attempt \(.attempt // 1) · branch: \(.branch // "?")\ntask: \(.task // "" | .[0:300])"' <<<"$e"
+  [ -f "$live" ] && jq -r --argjson n "$n" '"cost so far: \(if .cost == null then "?" else "$\(.cost)" end)\nnow: \(if (.now // "") != "" then .now else (.line // "?") end)\nlast screen line: \(.line // "")\nlast actions (UTC, oldest first):\n" + ((.recent // [])[-$n:] | map("- \(.t[11:16]) \(.a)") | join("\n"))' "$live"
+  if [ "$depth" = full ] && [ -f "$task_dir/brief.md" ]; then
+    echo; echo "### brief given to the worker"
+    head -n 80 "$task_dir/brief.md"
+    [ "$(wc -l <"$task_dir/brief.md")" -le 80 ] || echo "(brief cut at 80 lines)"
+  fi
+  if [ -f "$wt/.crew-todo.md" ]; then echo; echo "### todo"; head -n 30 "$wt/.crew-todo.md"; fi
+  if [ -d "$wt" ]; then
+    start=$(cat "$task_dir/.last_commit" 2>/dev/null)
+    if [ -n "$start" ]; then
+      echo; echo "### commits"; git -C "$wt" log --oneline "$start..HEAD" 2>/dev/null | head -n 15
+      echo "### changed files (committed)"; git -C "$wt" diff --stat "$start..HEAD" 2>/dev/null | tail -n 20
+    fi
+    echo "### uncommitted"; git -C "$wt" status --short 2>/dev/null | head -n 20
+  fi
+  echo; echo "### recent events"
+  jq -rs --arg id "$id" --argjson n "$((n / 2))" '[.[] | select(.id == $id)][-$n:][]
+    | "- \(.t[11:16]) " + (if .outcome then "\(.outcome): \(.reason // "")" elif .event == "wake" then "\(.class): \(.reason)" else (.event // "") end)' \
+    "$CREW_STATE_DIR/log.jsonl" 2>/dev/null
+  echo
+}
+
+if [ "$WHO" = all ]; then
+  ENTRIES=$(jq -c '.[] | select(.status != "landed" and .status != "abandoned")' "$CREW_BACKLOG")
+  [ -n "$ENTRIES" ] || { echo "crew-ask: no open tasks (crew-status --all shows closed ones)"; exit 0; }
+  CTX=$(printf '%s\n' "$ENTRIES" | while IFS= read -r e; do status "$e" short; done)
+  ID=all
+else
+  ENTRY=$(crew_backlog_get_by_slug "$WHO")
+  [ -n "$ENTRY" ] || { echo "crew-ask: no task '$WHO'; crew-status lists them" >&2; exit 1; }
+  CTX=$(status "$ENTRY" full)
+  ID=$(jq -r .id <<<"$ENTRY")
+fi
+
+PROMPT="Status of the crew workers (AI coding agents working in git worktrees), collected just now:
+
+$CTX
+
+Question: ${Q:-"(none: --context)"}"
+if [ -n "$SHOW" ]; then printf '%s\n' "$PROMPT"; exit 0; fi
+
+SYS="You answer a solo developer's quick question about the AI coding workers in their repo, using only the status given. Answer in at most 6 short lines, plain text, slugs and file names exact. If the status cannot answer it, say what is missing and the one command that would: crew-send <slug> \"<question>\" asks the worker itself (interrupts it), crew-status lists tasks."
+crew_log_event "$(jq -n --arg id "$ID" --arg slug "$WHO" --arg q "$Q" --arg m "$MODEL" '{id:$id, slug:$slug, event:"ask", q:$q, model:$m}')"
+# Run outside the repo with no settings, tools, plugins or MCP: only the status above is context (~4k tokens of overhead).
+T=$(mktemp -d) && cd "$T" || exit 1
+trap 'rm -rf "$T"' EXIT
+claude -p --model "$MODEL" --strict-mcp-config --setting-sources "" --tools "" --no-session-persistence \
+  --system-prompt "$SYS" "$PROMPT" </dev/null || { echo "crew-ask: the model call failed; crew-ask $WHO --context shows the status it would have used" >&2; exit 1; }

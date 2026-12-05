@@ -45,7 +45,11 @@ Give it a ticket, a feature or a spec. It slices big asks with `/to-tickets`, si
 
 ### 3. Stay out of the way, answer when asked
 
-Keep the board open (`/crew:board`) or just glance at the band. Events come to you:
+Keep the board open (`/crew:board`) or just glance at the band: it lists each running worker with its todo progress and last action. Click a card on the board for that worker's page (checklist, recent actions, changed files). Events also pop a desktop alert, so you can look away.
+
+Curious mid-run? `crew-ask <slug> "why is it touching the schema?"` (or `crew-ask all "what's going on?"`) answers from the worker's status with haiku for about a cent, without interrupting it.
+
+Events come to you:
 
 - `BLOCKED: <question>`: answer with `crew-send <slug> "<answer>"`.
 - A permission prompt: open the worker's tab and answer it there; `crew-send` cannot type into a prompt.
@@ -79,6 +83,7 @@ The reviewer reads the diff against the ticket. `FLAWED` sends the unmet criteri
 ## Habits that keep it cheap
 
 - One ticket, one worker, one branch. Never two workers on one ticket.
+- Ask about a worker with `crew-ask`, not by reading its worktree in your session.
 - Ask other models read-only questions with `/crew:offload` (opencode, agy, codex) instead of spending your own context.
 - Before a long break or when usage nears its limit, `/crew:checkpoint`. Crew forces one at 85% of the 5-hour or weekly window.
 - Let the turn end. The orchestrator is woken by the next event; it does not need to poll.

@@ -16,11 +16,7 @@ CHECKPOINT="${CLAUDE_PROJECT_DIR}/.claude/checkpoint.md"
 
 INPUT=$(cat)
 
-SOURCE=$(printf '%s' "$INPUT" | python3 -c "
-import sys, json
-try: print(json.load(sys.stdin).get('source', 'startup'))
-except: print('startup')
-" 2>/dev/null || echo "startup")
+SOURCE=$(jq -r '.source // "startup"' <<<"$INPUT" 2>/dev/null || echo startup)
 
 # Build context into a temp file (safe: handles newlines and special chars)
 TMPCTX=$(mktemp)
@@ -44,27 +40,12 @@ fi
 # Current branch for session title (skip main/master — not informative)
 BRANCH=$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current 2>/dev/null || echo "")
 
-# Emit JSON so we can set both additionalContext and sessionTitle in one response
-python3 - "$SOURCE" "$BRANCH" "$TMPCTX" <<'PYEOF'
-import sys, json
-
-source  = sys.argv[1]
-branch  = sys.argv[2]
-tmpfile = sys.argv[3]
-
-with open(tmpfile) as f:
-    context = f.read().strip()
-
-out = {"hookSpecificOutput": {"hookEventName": "SessionStart"}}
-
-if context:
-    out["hookSpecificOutput"]["additionalContext"] = context
-
-# sessionTitle only on startup/resume — ignored on clear/compact per docs
-if branch and branch not in ("main", "master", "") and source in ("startup", "resume"):
-    out["hookSpecificOutput"]["sessionTitle"] = branch
-
-print(json.dumps(out))
-PYEOF
+# Emit JSON so we can set both additionalContext and sessionTitle in one response.
+# sessionTitle only on startup/resume (ignored on clear/compact per docs); main/master are not informative.
+TITLE=""
+case "$BRANCH" in main|master|'') ;; *) case "$SOURCE" in startup|resume) TITLE=$BRANCH ;; esac ;; esac
+jq -n --rawfile ctx "$TMPCTX" --arg title "$TITLE" '{hookSpecificOutput: ({hookEventName: "SessionStart"}
+  + (($ctx | sub("^\\s+"; "") | sub("\\s+$"; "")) as $c | if $c != "" then {additionalContext: $c} else {} end)
+  + (if $title != "" then {sessionTitle: $title} else {} end))}'
 
 exit 0

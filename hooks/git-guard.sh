@@ -11,19 +11,13 @@ set -uo pipefail
 
 INPUT=$(cat)
 
-CMD=$(printf '%s' "$INPUT" | python3 -c "
-import sys, json
-try:    print(json.load(sys.stdin).get('tool_input', {}).get('command', ''))
-except: print('')
-" 2>/dev/null) || CMD=""
+CMD=$(jq -r '.tool_input.command // ""' <<<"$INPUT" 2>/dev/null) || CMD=""
 
 [[ -z "$CMD" ]] && exit 0
 RAW=$CMD
 
 # Working dir for the dry-run report: `git -C <dir>`, a leading `cd <dir> &&`, else the hook's cwd.
-DIR=$(printf '%s' "$INPUT" | python3 -c "import sys,json
-try: print(json.load(sys.stdin).get('cwd',''))
-except: print('')" 2>/dev/null)
+DIR=$(jq -r '.cwd // ""' <<<"$INPUT" 2>/dev/null)
 if [[ $RAW =~ git[[:space:]]+-C[[:space:]]+([^[:space:]\;\&\|]+) ]]; then DIR=${BASH_REMATCH[1]}
 elif [[ $RAW =~ ^[[:space:]]*cd[[:space:]]+([^[:space:]\;\&\|]+)[[:space:]]*\&\& ]]; then DIR=${BASH_REMATCH[1]}
 fi

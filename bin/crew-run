@@ -41,7 +41,7 @@ crew_state_init
 # Worktrees and the task marker must never show up as changes in the project.
 EXCLUDE="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 mkdir -p "$(dirname "$EXCLUDE")"
-for p in .crew/ .crew-task .crew-brief.md; do grep -qxF "$p" "$EXCLUDE" 2>/dev/null || echo "$p" >>"$EXCLUDE"; done
+for p in .crew/ .crew-task .crew-brief.md .crew-todo.md .claude/state/; do grep -qxF "$p" "$EXCLUDE" 2>/dev/null || echo "$p" >>"$EXCLUDE"; done
 
 if [ -n "$ESCALATE" ]; then
   ENTRY=$(crew_backlog_get_by_slug "$SLUG")
@@ -85,6 +85,7 @@ else
     echo
     echo "## Where"
     echo "- Worktree: $WT (branch \`$BRANCH\`). Work only here."
+    echo "- A ticket named in the task is the definition of done. Local ticket files are inlined below; read an issue number or URL with \`gh\` first."
     # inline local ticket files: .scratch/ may be gitignored, so absent from the worktree
     for f in $(printf '%s\n' "$TASK" | grep -oE '[A-Za-z0-9_./-]+\.md' | sort -u); do
       [ -f "$ROOT/$f" ] || continue
@@ -93,16 +94,21 @@ else
       cat "$ROOT/$f"
     done
     if [ -f "$ROOT/.crew/notes.md" ]; then
+      NOTES_N=$(wc -l <"$ROOT/.crew/notes.md" | tr -d ' ')
       echo
       echo "## Shared exploration notes (read before exploring)"
-      cat "$ROOT/.crew/notes.md"
+      head -n 150 "$ROOT/.crew/notes.md"
+      [ "$NOTES_N" -le 150 ] || echo "(showing 150/$NOTES_N lines; the rest is in $ROOT/.crew/notes.md)"
     fi
-    echo "- If the task names a ticket (issue number, URL or .scratch/ path), read it in full first; its acceptance criteria are the definition of done."
     if [ -f "$ROOT/.crew/lessons.md" ]; then
       echo
       echo "## Lessons from past attempts"
       tail -n 20 "$ROOT/.crew/lessons.md"
     fi
+    echo
+    echo "## Progress (the person watching reads this)"
+    echo "First write the acceptance criteria (or, with none, your 3-7 step plan) to \`.crew-todo.md\` as \`- [ ] item\` lines."
+    echo "Tick each one (\`- [x]\`) as soon as it is met. Keep it to that list; it is not committed."
     echo
     echo "## Done means"
     echo "1. Tests for new behavior pass; run the project's lint/test commands from CLAUDE.md."
@@ -125,7 +131,13 @@ fi
 # The worker reads its brief from inside its own worktree: reads outside the working directory can prompt.
 cp "$BRIEF" "$WT/.crew-brief.md"
 PERM=$(crew_dispatch_get permission_mode auto)
-LAUNCH=(claude --model "$MODEL" --effort "$EFFORT" --permission-mode "$PERM" -n "crew-$SLUG" "Read .crew-brief.md and do the task it describes.")
+LAUNCH=(claude --model "$MODEL" --effort "$EFFORT" --permission-mode "$PERM" -n "crew-$SLUG")
+# lean (default): skip your user-level plugins, MCP servers and settings; load only crew and the project's own
+# settings. Measured: halves the context every worker request re-reads (36.5k -> 18k tokens on this machine).
+if [ "$(crew_dispatch_get worker_setup lean)" = lean ]; then
+  LAUNCH+=(--strict-mcp-config --setting-sources project,local --plugin-dir "$CREW_ROOT")
+fi
+LAUNCH+=("Read .crew-brief.md and do the task it describes.")
 if [ "$CREW_BACKEND" = hc ]; then
   TARGET=$(crew_backend_create_task "$SLUG" "$WT" "${LAUNCH[@]}") || die "could not start worker terminal"
 else

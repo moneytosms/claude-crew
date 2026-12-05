@@ -33,7 +33,7 @@
 
 ## Crew
 
-Plugin `crew`: `/crew:run`, `/crew:status`, `/crew:send`, `/crew:land`, `/crew:board`, `/crew:offload`, `/crew:ship`, `/crew:commit`, `/crew:checkpoint`. Routing: `.crew/dispatch.json` (copy from the plugin's `templates/dispatch.json` to override).
+Plugin `crew`: `/crew:run`, `/crew:status`, `/crew:ask`, `/crew:send`, `/crew:land`, `/crew:board`, `/crew:offload`, `/crew:ship`, `/crew:commit`, `/crew:checkpoint`. Routing: `.crew/dispatch.json` (copy from the plugin's `templates/dispatch.json` to override).
 Agents: `crew:scout` and `crew:verifier` (haiku), `crew:reviewer` (sonnet). Tickets via mattpocock-skills (`/to-spec`, `/to-tickets`, `/triage`).
 
 ## Folder map

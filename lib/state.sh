@@ -2,6 +2,8 @@
 # state.sh: backlog.json + per-task meta in <project>/.crew/state.
 # Sourced by bin/crew-run, crew-status, crew-send, crew-land, crew-watch and hooks/worker-stop.sh.
 
+CREW_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Project = main checkout of the repo you run crew in (git common dir's parent), so a worktree shares it.
 crew_project_root() {
   local common; common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
@@ -87,4 +89,12 @@ crew_wake_write() {
     --arg t "$(date -u +%FT%TZ)" \
     '{task_id:$id, class:$class, reason:$reason, detected_at:$t}' \
     >"$CREW_WAKE_DIR/$id.json.tmp" && mv "$CREW_WAKE_DIR/$id.json.tmp" "$CREW_WAKE_DIR/$id.json"
+  crew_log_event "$(jq -n --arg id "$id" --arg slug "${id#*-}" --arg c "$class" --arg r "$reason" '{id:$id, slug:$slug, event:"wake", class:$c, reason:$r}')"
+  crew_notify "${id#*-}: $reason"
+}
+
+# crew_notify <text>: desktop alert, in the background. CREW_NO_NOTIFY=1 silences it (tests).
+crew_notify() {
+  [ -z "${CREW_NO_NOTIFY:-}" ] || return 0
+  jq -n --arg m "$1" '{title:"crew", message:$m}' | bash "$CREW_LIB_DIR/../hooks/notify.sh" >/dev/null 2>&1 &
 }

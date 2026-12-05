@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # crew-watch: zero-token poll loop over in-flight tasks; writes .crew/state/wake-queue/ for the
-# orchestrator's Stop hook. Never talks to Claude. Exits when nothing has been in flight for 2 polls
+# orchestrator's Stop hook (and log.jsonl, and a desktop alert). Never talks to Claude.
+# Also writes tasks/<id>/live.json each poll: last action, todo progress (.crew-todo.md), cost. Exits when nothing has been in flight for 2 polls
 # (crew-run restarts it).
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,6 +42,7 @@ while true; do
   else
     idle=0
   fi
+  budget=$(crew_dispatch_get budget_usd null)
   printf '%s\n' "$inflight" | while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     id=$(jq -r .id <<<"$entry")
@@ -53,12 +55,14 @@ while true; do
     result=$(crew_wake_classify "$task_dir" "$state" "$capture" "$(jq -r .worktree_path <<<"$entry")")
     class=${result%% *}; reason=${result#* }; [ "$class" != "$reason" ] || reason=""
     wt=$(jq -r .worktree_path <<<"$entry"); model=$(jq -r '.model // ""' <<<"$entry")
-    # live card for the board: last screen line above the input box + cost so far
+    # live card for board, band, crew-status and crew-ask: last action, todo progress, cost so far
     usage=$(python3 "$CREW_ROOT/lib/usage.py" "$wt" "$model" "$(crew_dispatch_file)" 2>/dev/null || echo '{}')
     line=$(printf '%s\n' "$capture" | sed -e :a -e '$d;N;2,12ba' -e 'P;D' | sed 's/[[:space:]]*$//' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-120)
-    jq -n --arg line "$line" --argjson u "$usage" '{line:$line, cost:$u.cost, tokens:(($u.in // 0) + ($u.cache_read // 0) + ($u.cache_write // 0) + ($u.out // 0))}' \
-      >"$task_dir/live.json" 2>/dev/null
-    budget=$(crew_dispatch_get budget_usd null)
+    todo_done=$(grep -cE '^[[:space:]]*- \[[xX]\]' "$wt/.crew-todo.md" 2>/dev/null); todo_all=$(grep -cE '^[[:space:]]*- \[[ xX]\]' "$wt/.crew-todo.md" 2>/dev/null)
+    jq -n --arg line "$line" --argjson u "$usage" --arg td "${todo_done:-0}" --arg ta "${todo_all:-0}" --arg t "$(date -u +%FT%TZ)" \
+      '{line:$line, now:($u.now // ""), recent:($u.recent // []), todo:(if ($ta|tonumber) > 0 then "\($td)/\($ta)" else "" end),
+        cost:$u.cost, tokens:(($u.in // 0) + ($u.cache_read // 0) + ($u.cache_write // 0) + ($u.out // 0)), at:$t}' \
+      >"$task_dir/live.json.tmp" 2>/dev/null && mv "$task_dir/live.json.tmp" "$task_dir/live.json"
     cost=$(jq -r '.cost // 0' <<<"$usage")
     if [ "$budget" != null ] && awk -v c="$cost" -v b="$budget" 'BEGIN{exit !(c > b)}'; then
       crew_backend_kill "$target" 2>/dev/null || true
@@ -67,7 +71,6 @@ while true; do
       crew_log_event "$(jq -n --arg id "$id" --arg slug "$(jq -r .slug <<<"$entry")" --arg m "$model" --arg r "$reason" \
         --argjson a "$(jq -r '.attempt // 1' <<<"$entry")" --argjson c "$cost" --arg label "$(jq -r '.label // ""' <<<"$entry")" \
         '{id:$id, slug:$slug, label:$label, model:$m, attempt:$a, outcome:"FAILED", reason:$r, cost_usd:$c}')"
-      printf '[%s] signal: %s\n' "$(date -u +%FT%TZ)" "$reason" >>"$task_dir/log.txt"
       crew_wake_write "$id" signal "$reason"
       continue
     fi
@@ -76,7 +79,6 @@ while true; do
         # same event twice in a row is not news
         [ "$(cat "$task_dir/.last_wake" 2>/dev/null)" = "$result" ] && continue
         printf '%s' "$result" >"$task_dir/.last_wake"
-        printf '[%s] %s: %s\n' "$(date -u +%FT%TZ)" "$class" "$reason" >>"$task_dir/log.txt"
         crew_wake_write "$id" "$class" "$reason" ;;
       *) rm -f "$task_dir/.last_wake" ;;
     esac
