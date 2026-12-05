@@ -35,7 +35,9 @@ DELIVERY=$(jq -r .delivery_mode <<<"$ENTRY"); ROOT=$(crew_repo_root)
 if [ -d "$WT" ]; then
   crew_assert_isolated_worktree "$WT" || exit 1
   if [ -z "$ABANDON" ] && crew_worktree_dirty "$WT"; then
-    refuse "'$WT' has uncommitted changes. Ask the worker to commit (crew-send $SLUG ...), or --abandon to discard them."
+    refuse "'$WT' has uncommitted changes:
+$(git -C "$WT" status --short | head -n 10)
+Ask the worker to commit (crew-send $SLUG ...), or --abandon to discard them."
   fi
 fi
 

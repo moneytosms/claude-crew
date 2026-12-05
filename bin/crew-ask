@@ -43,6 +43,11 @@ status() {
     if [ -n "$start" ]; then
       echo; echo "### commits"; git -C "$wt" log --oneline "$start..HEAD" 2>/dev/null | head -n 15
       echo "### changed files (committed)"; git -C "$wt" diff --stat "$start..HEAD" 2>/dev/null | tail -n 20
+      if [ "$depth" = full ]; then
+        diff=$(git -C "$wt" diff "$start..HEAD" -- . ':!.crew-todo.md' 2>/dev/null)
+        echo "### diff (committed)"; printf '%s\n' "$diff" | head -n 200
+        [ "$(printf '%s\n' "$diff" | wc -l)" -le 200 ] || echo "(diff cut at 200 lines; git -C $wt diff $start..HEAD for the rest)"
+      fi
     fi
     echo "### uncommitted"; git -C "$wt" status --short 2>/dev/null | head -n 20
   fi

@@ -19,7 +19,7 @@ echo '{"now":"run: npm test","line":"","recent":[{"t":"2026-12-05T10:01:00Z","a"
 crew_log_event '{"id":"1-demo","event":"start","model":"haiku"}'
 
 OUT=$("$CREW_ROOT/bin/crew-ask" demo --context)
-for want in "## demo" "now: run: npm test" "10:01 edit login.ts" "- [x] form" "feat: login form" "login.ts" "# Task: demo" "start"; do
+for want in "## demo" "now: run: npm test" "10:01 edit login.ts" "- [x] form" "feat: login form" "+hi" "login.ts" "# Task: demo" "start"; do
   grep -qF -- "$want" <<<"$OUT" || fail "context missing '$want'"
 done
 echo "ok: context has status, actions, todo, commits, brief, events"

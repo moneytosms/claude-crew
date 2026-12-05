@@ -195,8 +195,10 @@ def task_page(task, t, live):
         todo = open(os.path.join(wt, ".crew-todo.md")).read()
     except Exception:
         pass
-    items = "".join(f'<li class="{"ok" if m.group(1).lower() == "x" else ""}">{"☑" if m.group(1).lower() == "x" else "☐"} {E(m.group(2))}</li>'
-                    for m in re.finditer(r"^\s*- \[([ xX])\]\s*(.+)$", todo, re.M))
+    marks = re.findall(r"^\s*- \[([ xX])\]\s*(.+)$", todo, re.M)
+    items = "".join(f'<li class="{"ok" if m.lower() == "x" else ""}">{"☑" if m.lower() == "x" else "☐"} {E(txt)}</li>' for m, txt in marks)
+    # the checklist file is current even after the watcher stops updating live.json
+    done = f'{sum(m.lower() == "x" for m, _ in marks)}/{len(marks)}' if marks else live.get("todo")
     recent = "".join(f'<li><span class="dim">{E(hm(r.get("t", "")))}</span> {E(r.get("a", ""))}</li>' for r in reversed(live.get("recent", [])))
     changes = ""
     if os.path.isdir(wt):
@@ -214,7 +216,7 @@ def task_page(task, t, live):
                        for l in log if l.get("id") == task["id"])
     ticket = f'<a href="{E(t["url"])}">{E(t["ref"])}</a>' if t else E(task.get("task", "")[:200])
     head = " · ".join(x for x in (task["status"], f'{task.get("model", "?")}#{task.get("attempt", 1)}', money(live.get("cost")),
-                                  f'todo {live["todo"]}' if live.get("todo") else "") if x)
+                                  f'todo {done}' if done else "") if x)
     acts = (f'<pre>crew-ask {E(slug)} "what are you stuck on?"   # cheap question, does not interrupt it\n'
             f'crew-send {E(slug)} "&lt;message&gt;"              # tell the worker something\n'
             + (f'/crew:land {E(slug)}\n' if task["status"] == "review" else f'crew-run --escalate {E(slug)} "&lt;why&gt;"\n')

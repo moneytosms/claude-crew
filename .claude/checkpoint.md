@@ -1,6 +1,6 @@
-## Checkpoint 2026-12-05 19:50
+## Checkpoint 2026-12-05 20:36
 Status: done
-In progress: nothing. Completed: crew 0.3.0 additions (live cost cards via lib/usage.py, lib/overlap.sh overlap/conflict check, CI gate in crew-land, budget_usd stop in crew-watch; tests/test-overlap.sh), control-room site in site/ (Claude palette, Crew.astro pixel avatars, room.ts replay), docs/usage.md, board "claude" theme, README hero. Pushed to main (bc6f82a); Pages live at https://moneytosms.github.io/claude-crew/; repo description/homepage/topics updated.
-Next step: none required. Optional: upload site/public/og.png as the social preview in GitHub Settings; delete the old Vercel project claude-crew-one.vercel.app.
+In progress: none. Branch feat/watcher-visibility pushed (d4170f5): band worker rows, crew-ask + /crew:ask, task pages, desktop alerts, batched events, crew-status TODO/NOW, lean worker launch (worker_setup), jq hooks, v0.4.0.
+Next step: open PR for feat/watcher-visibility, then try a real worker with /reload-plugins to see band rows + crew-ask end to end.
 Blockers: none
-Context notes: Lighthouse not run (no Chrome on this Mac). Linux/WSL/Windows still untested. Site checks: cd site && npx astro check && npm run build && npm run verify; preview on 127.0.0.1:4321 then npm test. Crew checks: for t in tests/*.sh; do bash "$t"; done; claude plugin validate .; claude plugin test .
+Context notes: marketplace error fix not applied (needs user OK to edit ~/claude-config/settings.json:160). Lean mode drops user allowlist/plugins for workers; "worker_setup": "full" reverts. Skipped: per-event wake filenames, transcript parse caching, crew-ask via offload targets.
