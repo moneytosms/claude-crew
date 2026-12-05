@@ -13,4 +13,13 @@ grep -q 'showing 4000/5001 chars' <<<"$OUT" || { echo "FAIL: truncation hint: $(
 echo "ok: long answer truncated with hint"
 [ "$(tail -1 .crew/state/log.jsonl | jq -r .event)" = offload ] || { echo "FAIL: not logged" >&2; exit 1; }
 echo "ok: offload logged"
+# codex stub: must get read-only sandbox and write the answer to -o
+cat >"$TMP/bin/codex" <<'S'
+#!/bin/sh
+case " $* " in *" --sandbox read-only "*) ;; *) echo "not read-only" >&2; exit 3 ;; esac
+while [ $# -gt 0 ]; do [ "$1" = "-o" ] && { echo "codex says hi" >"$2"; }; shift; done
+S
+chmod +x "$TMP/bin/codex"
+OUT=$("$CREW_ROOT/bin/crew-offload" codex "hello"); grep -q 'codex says hi' <<<"$OUT" || { echo "FAIL: codex answer" >&2; exit 1; }
+echo "ok: codex runs read-only and returns its last message"
 echo "all offload checks passed"

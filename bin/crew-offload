@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# crew-offload <opencode|agy|auto> "<question>" [--timeout SECS] [--model M] [--full]
-# Ask another provider's agent a READ-ONLY question about this repo (opencode --agent plan, agy --mode plan),
+# crew-offload <opencode|agy|codex|auto> "<question>" [--timeout SECS] [--model M] [--full]
+# Ask another provider's agent a READ-ONLY question about this repo (opencode --agent plan, agy --mode plan, codex exec --sandbox read-only),
 # to save Claude tokens or quota on lookups, second opinions and summaries. Never for edits.
 # Refuses a question that contains secret-looking text (it leaves this machine). Answer is capped at
 # 4000 chars on stdout; the full answer is saved under .crew/state/offload/.
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/state.sh"
-usage='usage: crew-offload <opencode|agy|auto> "<question>" [--timeout SECS] [--model M] [--full]'
+usage='usage: crew-offload <opencode|agy|codex|auto> "<question>" [--timeout SECS] [--model M] [--full]'
 TOOL=""; Q=""; TIMEOUT=300; MODEL=""; FULL=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,8 +20,8 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$TOOL" ] && [ -n "$Q" ] || { echo "$usage" >&2; exit 1; }
 if [ "$TOOL" = auto ]; then
-  for t in opencode agy; do command -v "$t" >/dev/null && { TOOL=$t; break; }; done
-  [ "$TOOL" != auto ] || { echo "crew-offload: neither opencode nor agy is installed" >&2; exit 1; }
+  for t in opencode agy codex; do command -v "$t" >/dev/null && { TOOL=$t; break; }; done
+  [ "$TOOL" != auto ] || { echo "crew-offload: none of opencode, agy, codex is installed" >&2; exit 1; }
 fi
 command -v "$TOOL" >/dev/null || { echo "crew-offload: '$TOOL' not installed" >&2; exit 1; }
 
@@ -43,7 +43,11 @@ case "$TOOL" in
       | jq -rs '[.[] | select(.type == "text") | .part.text] | last // empty' >"$OUT"; RC=${PIPESTATUS[0]} ;;
   agy)
     (cd "$ROOT" && "${TO[@]}" agy --mode plan --print-timeout "${TIMEOUT}s" ${MODEL:+--model "$MODEL"} -p "$PROMPT") >"$OUT" 2>&1; RC=$? ;;
-  *) echo "crew-offload: unknown target '$TOOL' (opencode, agy, auto)" >&2; exit 1 ;;
+  codex)
+    # --sandbox read-only is enforced by codex itself; -o writes only the final message
+    "${TO[@]}" codex exec --sandbox read-only --ephemeral --skip-git-repo-check -C "$ROOT" ${MODEL:+-m "$MODEL"} -o "$OUT" "$PROMPT" >/dev/null 2>"$OUT.err"; RC=$?
+    [ -s "$OUT" ] || cat "$OUT.err" >"$OUT"; rm -f "$OUT.err" ;;
+  *) echo "crew-offload: unknown target '$TOOL' (opencode, agy, codex, auto)" >&2; exit 1 ;;
 esac
 SECS=$(( $(date +%s) - START ))
 crew_log_event "$(jq -n --arg tool "$TOOL" --argjson rc "$RC" --argjson s "$SECS" '{event:"offload", tool:$tool, rc:$rc, secs:$s}')"

@@ -1,21 +1,25 @@
-# Stop-hook wiring
+# Hooks
 
-`.claude/hooks/crew-stop-check.sh` uses the `stop_hook_active` loop guard and an `additionalContext` (not `decision:block`) response. It is one of the `Stop` hooks in `.claude/settings.json`.
+All hooks ship in the plugin (`hooks/hooks.json`, paths via `${CLAUDE_PLUGIN_ROOT}`), so every project with crew enabled gets them and nothing is copied into projects. Each is zero-cost when it has nothing to do.
 
-## What it does
+| Event | Hook | What | Cost when idle |
+|---|---|---|---|
+| SessionStart | `session-start.sh` | refreshes `~/.claude/crew-root` (for the statusline), surfaces an in-progress checkpoint, one crew line (open tasks, pending events), sets the session title to the branch | one short context block |
+| Notification `idle_prompt\|permission_prompt` | `notify.sh` (async) | desktop notification | none |
+| PreToolUse Bash | `git-guard.sh` (fails closed) | blocks force-push, `reset --hard`, `clean -f/-x`, `rm -rf` with a dry-run blast radius and a reason | a regex per Bash call |
+| PreToolUse Read\|Bash | `privacy-guard.sh` (fails closed) | blocks reading secret files | a regex per call |
+| PostToolUse Edit\|Write | `auto-format.sh` (async) | runs `PROJECT_FMT` or the CLAUDE.md **Format** line on the edited file | none without a formatter |
+| Stop | `worker-stop.sh` | in a worker worktree only: parses `CREW_DONE/BLOCKED/FAILED`, logs outcome and tokens, sets status, writes an event; never blocks the worker | exits at once outside workers |
+| Stop | `crew-stop-check.sh` | orchestrator only: continues the turn once with the most urgent event; turn-end guard when tasks are in flight and the watcher is down | exits at once without `.crew/state` |
+| Stop | `usage-checkpoint.sh` | at 85% of the 5h or 7d window, makes Claude `/crew:checkpoint` once per window | one file read |
+| PreCompact | `pre-compact.sh` | tells the summary what to keep: modified files, commands and results, open questions, current ticket, next step | runs only on compaction |
+| (mod) | `band.tsx` | one line above the prompt while the project has open tasks; toasts on worker transitions | a 5s file read, no tokens |
 
-1. `stop_hook_active == true` → exit 0 (Claude Code sets this after any hook already continued the turn once — never re-block).
-2. `crew/state/wake-queue/` empty → exit 0. This is the zero-token idle path: no wake events, no extra turn.
-3. Non-empty → pick the highest-priority event (signal > stale > check), emit it as `additionalContext`, delete the consumed file so it doesn't re-fire.
+Statusline: plugins cannot ship one, so `crew-init` writes a project `statusLine` that runs `hooks/statusline.sh` through the `crew-root` pointer. It shows model, context and usage, and writes the usage numbers the checkpoint hook reads.
 
-`crew-watch` never talks to Claude Code directly — it only writes `wake-queue/*.json`. This hook is the only Claude-facing surface, which keeps the two testable independently.
+## Rules for hooks here
 
-## Verified: what this actually does (and doesn't)
-
-Manually tested by writing a wake-queue entry and piping a `{"stop_hook_active": false}` payload into `crew-stop-check.sh` directly: it correctly emits `additionalContext` describing the event and deletes the consumed file. That part works exactly as designed.
-
-What's **not** verified, and almost certainly doesn't hold: upstream firstmate's README claims Claude Code's Stop hook (with an `asyncRewake: true` field) can force an *already-idle, fully-stopped* session back into a new turn out-of-band — a true async push. That field has no precedent in this repo's `settings.json` (only a plain `async: true` boolean exists, on `Notification`/`PostToolUse`) and isn't part of Claude Code's documented Stop-hook contract as far as this build shows.
-
-The mechanism a Stop hook actually has is narrower: it fires at the moment Claude is *about to end a turn*, and returning `additionalContext` (without `decision:block`) prevents that turn from ending and gives Claude one more turn immediately — using tokens for that turn, but the wake-queue *detection* itself (the `crew-watch` poll loop) is genuinely tokenless/free, since it's a plain bash loop with no LLM involved. So "rewake" here means: **the next time this session naturally finishes a turn, any pending wake-queue event gets surfaced instead of letting it stop.** It does not mean crew-watch can reach into a session that's sitting fully idle with no in-flight turn and force it awake from nothing.
-
-Practical effect: if you're actively chatting with the supervisor, a wake event surfaces as soon as your current exchange would otherwise end — effectively real-time. If the supervisor session has gone fully idle (no pending turn at all), the event sits in `wake-queue/` until the next time you send it a message (at which point `/crew-status` or the next Stop hook fire picks it up) — nothing is lost, it's just not a true push notification while fully idle. This is an accurate, tested description, not upstream's `asyncRewake` claim.
+- Block only destructive actions, in a hook, with a reason and a next step. No deny lists.
+- Every Stop hook checks `stop_hook_active` (or never blocks), so a turn is continued at most once per hook.
+- Stop hooks fire when a turn is about to end. They cannot wake a session sitting fully idle; that is what the band's toasts and `notify.sh` are for.
+- Bash 3.2 compatible (macOS `/bin/sh`): never a `case ... )` inside `$( )`.

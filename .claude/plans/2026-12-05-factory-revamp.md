@@ -1,6 +1,20 @@
 # claude-crew revamp: solo software factory
 
-Status: **Phases 0-3 done** (2026-12-05, branch `feat/factory-revamp`). Phase 4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+Status: **All phases (0-4) done** (2026-12-05, branch `feat/factory-revamp`, not pushed). Owner decisions recorded under **Decisions**.
+
+## Phase 4: done and verified
+
+| Change | Verified |
+|---|---|
+| Docs: README (front page), `docs/guide.md` (the one manual, incl. Herdr visibility answer, events table, routing, landing, offload, config, files, platforms, troubleshooting), `docs/hooks.md`, `docs/AUDIT.md` (every component: kept / merged / rewritten / removed), `docs/ROUTE.md` (route recommendation); Pages site `docs/index.html` body rewritten on the same design | link check; HTML tag balance; stale-term grep clean |
+| Removed: SKILLS.md, ONBOARDING.md, docs/crew.md, lifecycle.md, backends.md, unused templates (claude-root, rules-example, settings.local example); RTK lines out of the project template | |
+| `crew-offload codex`: `codex exec --sandbox read-only --ephemeral --skip-git-repo-check -C <root> -o <file>`; flags from codex source via ctx7 (codex not installed here) | `tests/test-offload.sh` stub asserts `--sandbox read-only` and `-o` |
+| Fresh-machine path: empty `CLAUDE_CONFIG_DIR` -> `marketplace add` + `install crew@claude-crew` -> enabled | live |
+| Orchestrator flow: headless `claude -p "/crew:run <ticket>"` dispatched haiku in hc, worker DONE, board moved it to Review, headless `/crew:land` reviewed and correctly refused a dirty worktree, land merged | live, scratch repo |
+| Bug found live: the worker's brief lived outside its worktree, so reading it prompted ("Read outside the working directories"). Now the brief is copied to `<worktree>/.crew-brief.md` (git-excluded), and local ticket files and `.crew/notes.md` are inlined into it (`.scratch/` may be gitignored) | live rerun: no prompt, DONE, 238k in tokens vs 478k before |
+| `/crew:land` now closes the ticket (local `Status: resolved`, GitHub `Closes #N` / `gh issue close`) so the board stops showing it Ready | |
+
+Gaps carried forward: Linux/WSL/Git Bash untested; hc Git Bash shell branch; band not yet seen live; board not visually checked (no browser here); codex verified only with a stub.
 
 ## Phase 3: done and verified
 

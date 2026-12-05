@@ -54,7 +54,7 @@ if ! claude plugin list 2>/dev/null | grep -q 'mattpocock-skills@'; then
 fi
 
 # optional offload targets (crew-offload)
-for t in opencode agy; do
+for t in opencode agy codex; do
   command -v "$t" >/dev/null 2>&1 && echo "  ok   $t (offload)" || echo "  info $t not installed (optional, for crew-offload)"
 done
 

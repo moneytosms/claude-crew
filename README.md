@@ -1,8 +1,13 @@
 <h1 align="center">claude-crew</h1>
 
-<p align="center">A Claude Code plugin that turns one session into a solo-dev software factory: tickets in, visible workers out.</p>
+<p align="center">A solo-dev software factory for Claude Code. Tickets go in; workers you can watch implement them on the cheapest model that works; nothing lands that could lose work.</p>
 
-> Revamp in progress (branch `feat/factory-revamp`). Plan: `.claude/plans/2026-12-05-factory-revamp.md`.
+```
+you ──► tickets (.scratch/ or GitHub) ──► /crew:run ──► one worker per ticket, own worktree, visible in Herdr
+                                                          haiku first ─► sonnet ─► opus only on failure
+        ◄── board + band + "DONE / BLOCKED / FAILED" events ◄──┘
+        /crew:land ──► reviewer checks the diff against the ticket ──► PR or local merge
+```
 
 ## Install
 
@@ -11,37 +16,55 @@ claude plugin marketplace add moneytosms/claude-crew
 claude plugin install crew@claude-crew
 ```
 
-Then, in each project:
+In each project (from a Claude Code session, where `bin/` is on PATH):
 
 ```sh
-crew-init            # from a Claude Code session (bin/ is on the Bash PATH), or:
-"$(cat ~/.claude/crew-root)/bin/crew-init"   # from any terminal after the first session
+crew-init
 ```
 
-`crew-init` merges crew's project settings (statusline, compaction at 200k tokens, `/ship` override), ignores crew state, adds a `CLAUDE.md` if missing, and offers to install [mattpocock-skills](https://github.com/mattpocock/skills) for the ticket workflow. Then run `/setup-matt-pocock-skills` once to pick the tracker (GitHub or local).
+`crew-init` merges crew's project settings (statusline, 200k compaction, haiku subagents, `/ship` override), gitignores `.crew/`, adds a `CLAUDE.md` if missing, and asks to install [mattpocock-skills](https://github.com/mattpocock/skills). Restart Claude Code there and run `/setup-matt-pocock-skills` once to pick a tracker: local `.scratch/` files or GitHub issues.
+
+## A day with crew
+
+```text
+/to-spec            turn an idea into a spec          (mattpocock-skills)
+/to-tickets         slice it into tickets
+/crew:run           one visible worker per unblocked ticket, routed by dispatch.json
+/crew:board         see who is doing what
+                    ...events arrive by themselves: DONE, BLOCKED, FAILED, a permission prompt, a stall
+/crew:land <slug>   review the diff against the ticket, then PR or merge, then clean up
+```
 
 ## What you get
 
 | Part | What |
 |---|---|
-| Guards | `git-guard` (force-push, `reset --hard`, `git clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons, no deny lists. |
-| Checkpoints | Compaction at 200k tokens keeps files, commands, open questions and next step. At 85% of the 5h/7d usage window Claude is made to `/crew:checkpoint` first. |
-| Workers | `/crew:run` gives each ticket an interactive Claude worker in its own worktree (`.crew/worktrees/<slug>`), in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. Model from `dispatch.json`: haiku first, `crew-run --escalate` moves up on failure. Each worker's Stop hook reports DONE / BLOCKED / FAILED with token totals; `/crew:status`, `/crew:send`, `/crew:land` (refuses anything that could lose work). |
-| View | `/crew:board`: local page of tickets (`.scratch/` or GitHub issues) joined with workers in six columns, refreshes itself, three palettes. A band above the prompt shows `⛭ crew · 2 working (haiku) · 1 need you` and toasts when a worker finishes or needs you. |
-| Offload | `/crew:offload`: read-only questions to opencode (`--agent plan`) or agy (`--mode plan`), with timeout, secret refusal and a truncation hint. |
+| Workers | Each ticket gets an interactive `claude` in its own worktree (`.crew/worktrees/<slug>`), in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. |
+| Routing | `dispatch.json`: haiku by default, `size l` to sonnet, `label spec` to opus. `crew-run --escalate` moves a failed ticket one rung up in the same worktree, with the failure in its brief. `crew-status` flags labels haiku keeps failing. |
+| Events | A worker's Stop hook reports `DONE` / `BLOCKED` / `FAILED` with token totals. A zero-token watcher catches permission prompts, crashes and stalls. Your next turn starts with the most urgent one. |
+| Landing | `crew-land` refuses a dirty worktree, a failed push, a missing PR or a failed merge. The reviewer (sonnet) judges the diff against the ticket; failures become lessons in later briefs. |
+| View | `/crew:board`: local page of tickets joined with workers, six columns, refreshes itself. A band above the prompt: `⛭ crew · 2 working (haiku) · 1 need you`, plus a toast when a worker finishes. |
+| Offload | `/crew:offload`: read-only questions to opencode, agy (Antigravity) or codex, with timeout, secret refusal and a truncation hint. |
+| Guards | `git-guard` (force-push, `reset --hard`, `clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons; no deny lists. |
+| Checkpoints | Compaction at 200k keeps files, commands, open questions and next step. At 85% of the 5h or 7d usage window you are made to `/crew:checkpoint` first. |
+| Shipping | `/crew:ship` gates lint, build and test, commits, opens a PR. `/crew:commit` for a plain commit. |
 | Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
-| Shipping | `/crew:ship` gates lint, build, test, then commits and opens a PR. `/crew:commit` for a plain commit. |
+
+Full manual: [docs/guide.md](docs/guide.md). Hooks: [docs/hooks.md](docs/hooks.md). Why it is built this way: [docs/ROUTE.md](docs/ROUTE.md). What the revamp kept and cut: [docs/AUDIT.md](docs/AUDIT.md).
 
 ## Requirements
 
-git, jq, python3, bash (macOS, Linux, WSL; Git Bash on Windows). Optional: `hc` (Herdr core) or `herdr` or `tmux` for workers, `gh` for PRs.
+git, jq, python3, bash, Claude Code. One of `hc` (Herdr core, recommended), `herdr` or `tmux` for workers. Optional: `gh` (PRs, GitHub tracker), `opencode` / `agy` / `codex` (offload).
+
+Tested end to end on macOS. Linux, WSL and Git Bash use the same scripts and are not yet tested; see [platform notes](docs/guide.md#platforms).
 
 ## Develop
 
 ```sh
-claude --plugin-dir .        # load from source, /reload-plugins after edits
+claude --plugin-dir .                                  # load from source; /reload-plugins after edits
 claude plugin validate .
 for t in tests/*.sh; do bash "$t" || echo "FAIL $t"; done
+claude plugin test .                                   # band mod tests
 ```
 
 ## License
