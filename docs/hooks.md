@@ -11,7 +11,7 @@ All hooks ship in the plugin (`hooks/hooks.json`, paths via `${CLAUDE_PLUGIN_ROO
 | PostToolUse Edit\|Write | `auto-format.sh` (async) | runs `PROJECT_FMT` or the CLAUDE.md **Format** line on the edited file | none without a formatter |
 | Stop | `worker-stop.sh` | in a worker worktree only: parses `CREW_DONE/BLOCKED/FAILED`, logs outcome and tokens, sets status, writes an event; never blocks the worker | exits at once outside workers |
 | Stop | `crew-stop-check.sh` | orchestrator only: continues the turn once with the most urgent event; turn-end guard when tasks are in flight and the watcher is down | exits at once without `.crew/state` |
-| Stop | `usage-checkpoint.sh` | at 85% of the 5h or 7d window, makes Claude `/crew:checkpoint` once per window | one file read |
+| Stop | `usage-checkpoint.sh` | at 85% of the 5h or 95% of the 7d window, makes Claude `/crew:checkpoint` once per window | one file read |
 | PreCompact | `pre-compact.sh` | tells the summary what to keep: modified files, commands and results, open questions, current ticket, next step | runs only on compaction |
 | (mod) | `band.tsx` | one line above the prompt while the project has open tasks; toasts on worker transitions | a 5s file read, no tokens |
 

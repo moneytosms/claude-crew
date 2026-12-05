@@ -100,7 +100,7 @@ Open `/crew:board` to watch. The full loop, with habits that keep it cheap: **[H
 | Ask | `/crew:ask <slug\|all> "<question>"`: a side question about a worker, answered by haiku from its status for about a cent, without interrupting it. |
 | Offload | `/crew:offload`: read-only questions to opencode, agy (Antigravity) or codex, with timeout, secret refusal and a truncation hint. |
 | Guards | `git-guard` (force-push, `reset --hard`, `clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons; no deny lists. |
-| Checkpoints | Compaction at 200k keeps files, commands, open questions and next step. At 85% of the 5h or 7d usage window you are made to `/crew:checkpoint` first. |
+| Checkpoints | Compaction at 200k keeps files, commands, open questions and next step. At 85% of the 5h or 95% of the 7d usage window you are made to `/crew:checkpoint` first. |
 | Shipping | `/crew:ship` gates lint, build and test, commits, opens a PR. `/crew:commit` for a plain commit. |
 | Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
 

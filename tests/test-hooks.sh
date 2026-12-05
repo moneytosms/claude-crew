@@ -78,6 +78,13 @@ mkdir -p "$WT/.claude/state"; echo '{"five_hour":{"used_percentage":99,"resets_a
 OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$WT bash "$CREW_ROOT/hooks/usage-checkpoint.sh")
 [ -z "$OUT" ] || fail "usage-checkpoint must skip workers"
 echo "ok: no forced checkpoint in workers"
+UP=$(mktemp -d); mkdir -p "$UP/.claude/state"
+echo '{"seven_day":{"used_percentage":90,"resets_at":1}}' >"$UP/.claude/state/usage.json"
+[ -z "$(echo '{}' | CLAUDE_PROJECT_DIR=$UP bash "$CREW_ROOT/hooks/usage-checkpoint.sh")" ] || fail "7d at 90% must not checkpoint"
+echo '{"seven_day":{"used_percentage":95,"resets_at":1},"five_hour":{"used_percentage":85,"resets_at":2}}' >"$UP/.claude/state/usage.json"
+echo '{}' | CLAUDE_PROJECT_DIR=$UP bash "$CREW_ROOT/hooks/usage-checkpoint.sh" | grep -q 'seven_day window at 95%' || fail "7d at 95% must checkpoint"
+echo '{}' | CLAUDE_PROJECT_DIR=$UP bash "$CREW_ROOT/hooks/usage-checkpoint.sh" | grep -q 'five_hour window at 85%' || fail "5h at 85% must checkpoint"
+echo "ok: checkpoint thresholds 5h 85, 7d 95"
 guard() { jq -n --arg c "$1" '{tool_input:{command:$c}}' | bash "$CREW_ROOT/hooks/git-guard.sh" >/dev/null 2>&1; }
 guard 'git -C "/a b" push --force' && fail "git-guard missed git -C push --force"
 guard 'git -C /tmp reset --hard' && fail "git-guard missed git -C reset --hard"

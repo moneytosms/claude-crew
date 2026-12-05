@@ -85,5 +85,5 @@ The reviewer reads the diff against the ticket. `FLAWED` sends the unmet criteri
 - One ticket, one worker, one branch. Never two workers on one ticket.
 - Ask about a worker with `crew-ask`, not by reading its worktree in your session.
 - Ask other models read-only questions with `/crew:offload` (opencode, agy, codex) instead of spending your own context.
-- Before a long break or when usage nears its limit, `/crew:checkpoint`. Crew forces one at 85% of the 5-hour or weekly window.
+- Before a long break or when usage nears its limit, `/crew:checkpoint`. Crew forces one at 85% of the 5-hour or 95% of the weekly window.
 - Let the turn end. The orchestrator is woken by the next event; it does not need to poll.

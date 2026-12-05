@@ -190,7 +190,7 @@ crew-offload <opencode|agy|codex|auto> "<question>" [--timeout 300] [--model M] 
 ## Checkpoints and usage
 
 - `autoCompactWindow: 200000` compacts earlier than the default; the PreCompact hook tells the summary to keep modified files, commands run and their results, open questions, the current ticket and the next step.
-- The statusline writes the 5h and 7d usage numbers to `.claude/state/usage.json`. At `CREW_CHECKPOINT_AT` percent (85) of either window, the Stop hook makes Claude run `/crew:checkpoint` once per window, so work survives the limit. Subscription plans only; silent otherwise.
+- The statusline writes the 5h and 7d usage numbers to `.claude/state/usage.json`. At `CREW_CHECKPOINT_AT` percent (85) of the 5h window or `CREW_CHECKPOINT_AT_7D` (95) of the 7d window, the Stop hook makes Claude run `/crew:checkpoint` once per window, so work survives the limit. Subscription plans only; silent otherwise.
 - `/crew:checkpoint` writes `.claude/checkpoint.md`; the SessionStart hook surfaces it in the next session.
 
 ## Guards
@@ -213,7 +213,8 @@ There are no permission deny lists. Everything else is allowed, or approved by a
 | `CREW_WORKTREE_ROOT` | `<repo>/.crew/worktrees` | where worktrees go |
 | `CREW_POLL_INTERVAL` | `30` | watcher poll, seconds |
 | `CREW_STALE_TIMEOUT` | `900` | seconds without progress before a stale event |
-| `CREW_CHECKPOINT_AT` | `85` | usage percent that forces a checkpoint |
+| `CREW_CHECKPOINT_AT` | `85` | 5h usage percent that forces a checkpoint |
+| `CREW_CHECKPOINT_AT_7D` | `95` | 7d usage percent that forces a checkpoint |
 | `CREW_ASK_MODEL` | `haiku` | model `crew-ask` uses |
 | `CREW_NO_NOTIFY` | unset | `1` turns off desktop alerts for events |
 | `PROJECT_FMT` | Format line of `CLAUDE.md` | formatter command for auto-format |
