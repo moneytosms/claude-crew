@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# crew-watch — poll loop over in-flight backlog entries, classify wake
-# events, write .crew/state/wake-queue/. Never talks to Claude Code directly.
+# crew-watch: zero-token poll loop over in-flight tasks; writes .crew/state/wake-queue/ for the
+# orchestrator's Stop hook. Never talks to Claude. Exits when nothing has been in flight for 2 polls
+# (crew-run restarts it).
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/state.sh"
@@ -13,38 +14,51 @@ if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; the
   echo "crew-watch already running (pid $(cat "$PIDFILE"))" >&2
   exit 0
 fi
+
+# --bg: start the loop as its own visible task (tab "crew-watch") through the crew backend, then return.
+if [ "${1:-}" = "--bg" ]; then
+  source "$CREW_ROOT/lib/worktree.sh"
+  source "$CREW_ROOT/lib/backend.sh"
+  ROOT=$(crew_repo_root) || { echo "crew-watch: not in a git repo" >&2; exit 1; }
+  if [ "$CREW_BACKEND" = hc ]; then
+    crew_backend_create_task crew-watch "$ROOT" "$CREW_ROOT/bin/crew-watch" >/dev/null
+  else
+    W=$(crew_backend_create_task crew-watch "$ROOT") && crew_backend_send_text_line "$W" "$(printf '%q' "$CREW_ROOT/bin/crew-watch")"
+  fi
+  exit $?
+fi
 echo $$ >"$PIDFILE"
 trap 'rm -f "$PIDFILE"' EXIT
 
 echo "crew-watch: polling every ${CREW_POLL_INTERVAL}s (pid $$)" >&2
 
+idle=0
 while true; do
-  crew_backlog_list | jq -c '.[] | select(.status == "in-flight")' | while IFS= read -r entry; do
+  inflight=$(crew_backlog_list | jq -c '.[] | select(.status == "in-flight")')
+  if [ -z "$inflight" ]; then
+    idle=$((idle + 1)); [ "$idle" -ge 2 ] && { echo "crew-watch: nothing in flight, exiting" >&2; exit 0; }
+  else
+    idle=0
+  fi
+  printf '%s\n' "$inflight" | while IFS= read -r entry; do
     [ -n "$entry" ] || continue
-    id=$(printf '%s' "$entry" | jq -r .id)
-    backend=$(printf '%s' "$entry" | jq -r .backend)
-    target=$(printf '%s' "$entry" | jq -r .target)
-    wt=$(printf '%s' "$entry" | jq -r .worktree_path)
-    branch=$(printf '%s' "$entry" | jq -r .branch)
-
-    CREW_BACKEND="$backend"
+    id=$(jq -r .id <<<"$entry")
+    CREW_BACKEND=$(jq -r .backend <<<"$entry")
     source "$CREW_ROOT/lib/backend.sh"
-
+    target=$(jq -r .target <<<"$entry")
     state=$(crew_backend_agent_state "$target" 2>/dev/null || echo unreadable)
     capture=$(crew_backend_capture "$target" 200 2>/dev/null || echo "")
-
-    task_dir=$(crew_task_dir "$id")
-    mkdir -p "$task_dir"
-    result=$(crew_wake_classify "$task_dir" "$state" "$capture" "$wt" "$branch")
-    class=${result%% *}
-    reason=${result#* }
-    [ "$class" != "$reason" ] || reason=""
-
-    printf '[%s] %s %s: %s\n' "$(date -u +%FT%TZ)" "$id" "$class" "$reason" >>"$task_dir/log.txt"
-
+    task_dir=$(crew_task_dir "$id"); mkdir -p "$task_dir"
+    result=$(crew_wake_classify "$task_dir" "$state" "$capture" "$(jq -r .worktree_path <<<"$entry")")
+    class=${result%% *}; reason=${result#* }; [ "$class" != "$reason" ] || reason=""
     case "$class" in
-      signal|stale) crew_wake_write "$id" "$class" "$reason" ;;
-      check|heartbeat) : ;;
+      signal|stale)
+        # same event twice in a row is not news
+        [ "$(cat "$task_dir/.last_wake" 2>/dev/null)" = "$result" ] && continue
+        printf '%s' "$result" >"$task_dir/.last_wake"
+        printf '[%s] %s: %s\n' "$(date -u +%FT%TZ)" "$class" "$reason" >>"$task_dir/log.txt"
+        crew_wake_write "$id" "$class" "$reason" ;;
+      *) rm -f "$task_dir/.last_wake" ;;
     esac
   done
   sleep "$CREW_POLL_INTERVAL"

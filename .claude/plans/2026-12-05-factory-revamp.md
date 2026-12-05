@@ -1,6 +1,36 @@
 # claude-crew revamp: solo software factory
 
-Status: **Phase 0 + Phase 1 done** (2026-12-05, branch `feat/factory-revamp`). Phases 2-4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+Status: **Phases 0-2 done** (2026-12-05, branch `feat/factory-revamp`). Phases 3-4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+
+## Phase 2: done and verified
+
+| Change | Verified |
+|---|---|
+| Routing: `templates/dispatch.json` (default haiku/medium; `label:spec|architecture` -> opus/high; `size:l` -> sonnet; ladder haiku > sonnet > opus; `permission_mode`; `flag_failure_rate`), project override `.crew/dispatch.json`, `lib/dispatch.sh` | `tests/test-dispatch.sh` |
+| `crew-run` replaces crew-spawn: one worker per ticket, worktree `.crew/worktrees/<slug>` (inside the trusted repo, excluded via `.git/info/exclude`), brief file `.crew/state/tasks/<id>/brief.md` (ticket, shared notes, last 20 lessons, done criteria, outcome line), `.crew-task` marker, hc runs `claude --model --effort --permission-mode -n crew-<slug> "<brief pointer>"` directly; herdr/tmux type the same line once | live: haiku fixed a bug in a scratch repo, visible in the Herdr app (space `crew-e2e`, tab `fix-add`) |
+| `crew-run --escalate <slug> [note]`: kills the worker, appends attempt N + last outcome + note to the brief, relaunches same worktree one rung up | live on tmux: haiku -> sonnet, attempt 2 |
+| Worker Stop hook `hooks/worker-stop.sh`: parses `CREW_DONE` / `CREW_BLOCKED:` / `CREW_FAILED:`, sums transcript tokens, sets status (review/blocked/failed), appends `log.jsonl`, writes a wake event; no outcome line -> `idle` event | `tests/test-hooks.sh`; live DONE logged with 297k in / 1.6k out tokens (mostly cache reads) |
+| `crew-stop-check.sh`: surfaces the most urgent wake event once (consumes it) with the next command; turn-end guard blocks once when tasks are in flight and crew-watch is dead | `tests/test-hooks.sh` |
+| `crew-watch`: zero-token poll, catches only what hooks cannot (permission prompt = hc `blocked`, crash, stall); dedups repeat events; `--bg` starts itself as a visible task; exits after 2 idle polls; `crew-run` starts it | live: flagged the blocked worker; exited by itself after landing |
+| `lib/wake.sh` rewritten: blocked/dead/progress/stale; dead needs 2 polls (launch shows a shell first); progress = HEAD + screen minus bottom 12 rows (spinner); `cksum` (no `md5sum` on macOS) | `tests/test-wake.sh` |
+| `crew-land` replaces teardown: refuses dirty worktree, failed push, missing PR, local-only without `--merge`, failed ff-merge; `--abandon` discards edits but keeps unmerged branches; deletes local branch only when merged | live: refusal without `--merge`, merge, abandon x2 |
+| `crew-status`: open tasks with model#attempt, events, outcomes per model+label with tokens, FLAG when haiku fails > `flag_failure_rate` on a label (n>=3) | live |
+| `crew-send` refuses closed tasks, puts blocked/idle back in flight | |
+| Commands: `/crew:run` (tickets first, scout notes once, size + label, event playbook), `/crew:land` (reviewer -> lessons -> land), status/send updated; spawn/teardown removed | `claude plugin validate .` |
+| `state.sh`: `mkdir` lock (no flock on macOS), jq `--arg` everywhere, `patch`, `log_event`, newest-entry-by-slug. `worktree.sh`: `pwd -P` compare | the 2 old macOS failures now pass |
+| hc adapter: argv launch (`hc run --json ... -- argv`), `blocked` from `.status.state` (an object, not a string); dead helper fns removed from all adapters | live |
+| auto-format reads `- **Format:**` from CLAUDE.md; session-start prints one crew line (open tasks by status, pending events); `env.CLAUDE_CODE_SUBAGENT_MODEL=haiku` in templates/settings.json | |
+
+Deviations from the plan, and why:
+- **No `claude -w`.** crew needs to own the worktree lifecycle so `crew-land` can refuse; worktrees sit in `.crew/worktrees/` (inside the repo, so its folder trust covers them).
+- **`crew-watch` kept instead of `hc wait`.** Workers run `--no-parent` so they outlive the orchestrator; `hc wait --children` needs the parent link. One poll loop works on all three backends at zero tokens; outcomes come from the worker hook, not the poll.
+- **Workers run in `auto` permission mode** (dispatch `permission_mode`). Live test: `acceptEdits` stalled haiku on its first `python3 test_calc.py`. Auto mode's classifier approves routine commands; crew's git-guard and privacy-guard hooks still block destructive actions.
+
+Gaps:
+- Linux container test not run (no docker/podman here). Same scripts; GNU vs BSD differences avoided (`cksum`, `mkdir` lock, no `sed -i`, no `tac`).
+- A new repo shows the folder-trust dialog once; the worker sits `blocked` until answered (watcher reports it). Trusted repos skip it.
+- Reusing the slug of an abandoned task whose branch kept commits fails at `git worktree add`; pick a new slug or delete the branch.
+- Land refusal paths verified live, not in an automated test (needs a remote + gh).
 
 ## Phase 1: done and verified
 
@@ -19,7 +49,7 @@ Status: **Phase 0 + Phase 1 done** (2026-12-05, branch `feat/factory-revamp`). P
 | Global dedupe in `~/claude-config`: git-guard + privacy-guard entries and scripts removed (crew provides them everywhere), duplicate herdr SessionStart removed, 28 deny entries for uninstalled plugins removed | Todoist deny kept (deliberate) |
 | Interim README (install, parts, requirements, dev). SKILLS.md, ONBOARDING.md, docs/*.md, docs/index.html still stale until P4 | |
 
-Still failing, unchanged from before Phase 0 (fix in P2): `tests/test-state.sh` (flock missing on macOS), `tests/test-worktree-isolation.sh` (`/var` vs `/private/var`).
+Previously failing `tests/test-state.sh` and `tests/test-worktree-isolation.sh`: fixed in Phase 2.
 
 ## Goal
 

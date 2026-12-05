@@ -16,12 +16,12 @@
 | Path | What |
 |---|---|
 | `.claude-plugin/` | `plugin.json` (name `crew`) + `marketplace.json` (name `claude-crew`, source `./`) |
-| `hooks/` | `hooks.json` + hook scripts (guards, statusline, session-start, usage checkpoint, pre-compact, notify, auto-format, crew-stop-check) |
+| `hooks/` | `hooks.json` + hook scripts (guards, statusline, session-start, usage checkpoint, pre-compact, notify, auto-format, crew-stop-check, worker-stop) |
 | `commands/` | `/crew:*` commands |
 | `agents/` | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet) |
 | `bin/` | `crew-*` CLI, on the Bash tool PATH while the plugin is enabled |
-| `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake |
-| `templates/` | what `crew-init` writes into a project |
+| `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake, dispatch (model routing) |
+| `templates/` | what `crew-init` writes into a project; `dispatch.json` default routing |
 | `tests/` | plain bash asserts |
 | `docs/` | user docs + GitHub Pages site |
 | `.claude/` | dev-only: plans, rules, decisions, errors, this repo's own settings |

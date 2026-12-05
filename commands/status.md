@@ -1,5 +1,5 @@
 ---
-description: Show all crew tasks and pending wake events.
+description: Show open crew tasks, pending worker events, and outcomes per model (flags labels haiku keeps failing).
 ---
 
 # /crew:status
@@ -10,7 +10,8 @@ Show a digest of all crew tasks and any pending wake events.
 
 1. Run `crew-status`.
 2. Present the backlog table and pending wake-event table as-is; don't summarize away detail the user might need (branch names, backend, timestamps).
-3. If a wake event is pending, call out the highest-priority one (signal > stale > check) and suggest the next action (`/crew:send` to steer, `/crew:teardown` to land).
+3. If an event is pending, name the most urgent (signal > stale > idle) and the next action: DONE -> `/crew:land`, BLOCKED/idle -> `crew-send`, FAILED/stale -> `crew-run --escalate`.
+4. If a FLAG line appears, offer to add that rule to `.crew/dispatch.json`.
 
 ## Rules
 

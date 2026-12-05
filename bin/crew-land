@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# crew-land <slug> [--merge] [--abandon]
+# Land a finished task, then close its terminal and remove its worktree. Refuses whenever work could be lost:
+#   direct-pr : branch must push cleanly and have an open or merged PR (creates one with --fill if missing).
+#   local-only: needs --merge, then a fast-forward merge into the main checkout's branch must succeed.
+#   --abandon : drop the task without landing. Uncommitted edits in the worktree are discarded,
+#               but the branch and its commits are always kept.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/worktree.sh"
+source "$CREW_ROOT/lib/state.sh"
+refuse() { echo "refused: $*" >&2; exit 1; }
+
+SLUG=""; MERGE=""; ABANDON=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --merge) MERGE=1; shift ;;
+    --abandon) ABANDON=1; shift ;;
+    *) SLUG=$1; shift ;;
+  esac
+done
+[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon]" >&2; exit 1; }
+
+crew_assert_main_checkout || exit 1
+ENTRY=$(crew_backlog_get_by_slug "$SLUG")
+[ -n "$ENTRY" ] || refuse "no task for slug '$SLUG'"
+STATUS=$(jq -r .status <<<"$ENTRY")
+case "$STATUS" in landed|abandoned) refuse "task '$SLUG' is already $STATUS" ;; esac
+ID=$(jq -r .id <<<"$ENTRY"); BRANCH=$(jq -r .branch <<<"$ENTRY"); WT=$(jq -r .worktree_path <<<"$ENTRY")
+DELIVERY=$(jq -r .delivery_mode <<<"$ENTRY"); ROOT=$(crew_repo_root)
+
+if [ -d "$WT" ]; then
+  crew_assert_isolated_worktree "$WT" || exit 1
+  if [ -z "$ABANDON" ] && crew_worktree_dirty "$WT"; then
+    refuse "'$WT' has uncommitted changes. Ask the worker to commit (crew-send $SLUG ...), or --abandon to discard them."
+  fi
+fi
+
+if [ -n "$ABANDON" ]; then
+  NEW=abandoned
+else
+  NEW=landed
+  case "$DELIVERY" in
+    direct-pr)
+      git -C "$ROOT" push -u origin "$BRANCH" >&2 || refuse "git push of '$BRANCH' failed; nothing was removed"
+      state=$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)
+      if [ "$state" != OPEN ] && [ "$state" != MERGED ]; then
+        gh pr create --fill --head "$BRANCH" >&2 || refuse "no PR for '$BRANCH' and 'gh pr create' failed; nothing was removed"
+      fi
+      ;;
+    local-only)
+      [ -n "$MERGE" ] || refuse "local-only: rerun with --merge to fast-forward '$BRANCH' into $(git -C "$ROOT" branch --show-current)"
+      git -C "$ROOT" merge --ff-only "$BRANCH" >&2 || refuse "fast-forward of '$BRANCH' failed (diverged?); nothing was removed"
+      ;;
+  esac
+fi
+
+CREW_BACKEND=$(jq -r .backend <<<"$ENTRY")
+source "$CREW_ROOT/lib/backend.sh"
+crew_backend_kill "$(jq -r .target <<<"$ENTRY")" 2>/dev/null || true
+
+if [ -d "$WT" ]; then
+  # --force only discards uncommitted edits (allowed for --abandon, already ruled out otherwise); commits live on the branch
+  git -C "$ROOT" worktree remove ${ABANDON:+--force} "$WT" || echo "warning: could not remove $WT; see 'git worktree list'" >&2
+fi
+# Delete the local branch only once it is merged; otherwise it stays (PR head, or abandoned work to recover).
+git -C "$ROOT" branch -d "$BRANCH" >/dev/null 2>&1 && echo "deleted merged branch $BRANCH" || echo "kept branch $BRANCH"
+
+crew_backlog_set_status "$ID" "$NEW"
+rm -f "$CREW_WAKE_DIR/$ID.json"
+crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" '{id:$id, slug:$slug, event:$s}')"
+echo "$NEW $SLUG ($DELIVERY)"

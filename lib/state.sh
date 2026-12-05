@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # state.sh: backlog.json + per-task meta in <project>/.crew/state.
-# Sourced by bin/crew-spawn, crew-status, crew-send, crew-teardown, crew-watch.
+# Sourced by bin/crew-run, crew-status, crew-send, crew-land, crew-watch and hooks/worker-stop.sh.
 
 # Project = main checkout of the repo you run crew in (git common dir's parent), so a worktree shares it.
 crew_project_root() {
@@ -17,35 +17,58 @@ crew_state_init() {
   [ -f "$CREW_BACKLOG" ] || printf '[]' >"$CREW_BACKLOG"
 }
 
-# crew_backlog_with_lock <jq-filter-that-consumes-old-array-as-$in-and-emits-new-array>
-crew_backlog_with_lock() {
+# mkdir is atomic everywhere (flock is missing on macOS). ~5s wait, then fail loudly.
+crew_lock() {
+  local i=0
+  until mkdir "$CREW_BACKLOG.lock.d" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -le 100 ] || { echo "error: crew state lock held >5s; if no crew command is running: rmdir '$CREW_BACKLOG.lock.d'" >&2; return 1; }
+    sleep 0.05
+  done
+}
+crew_unlock() { rmdir "$CREW_BACKLOG.lock.d" 2>/dev/null; }
+
+# crew_backlog_update <jq-filter> [jq args...]: rewrite backlog.json under the lock.
+crew_backlog_update() {
   crew_state_init
-  local filter=$1 tmp
+  local filter=$1 tmp rc; shift
+  crew_lock || return 1
   tmp=$(mktemp)
-  (
-    flock -x 200
-    jq "$filter" "$CREW_BACKLOG" >"$tmp" && mv "$tmp" "$CREW_BACKLOG"
-  ) 200>"$CREW_BACKLOG.lock"
+  jq "$@" "$filter" "$CREW_BACKLOG" >"$tmp" && mv "$tmp" "$CREW_BACKLOG"; rc=$?
+  rm -f "$tmp"
+  crew_unlock
+  return "$rc"
 }
 
 crew_backlog_append() {
-  local entry_json=$1
-  crew_backlog_with_lock ". + [$entry_json]"
+  crew_backlog_update '. + [$e]' --argjson e "$1"
 }
 
 crew_backlog_set_status() {
-  local id=$1 status=$2
-  crew_backlog_with_lock "map(if .id == \"$id\" then .status = \"$status\" | .updated_at = \"$(date -u +%FT%TZ)\" else . end)"
+  crew_backlog_update 'map(if .id == $id then .status = $s | .updated_at = $t else . end)' \
+    --arg id "$1" --arg s "$2" --arg t "$(date -u +%FT%TZ)"
+}
+
+# crew_backlog_patch <id> <json-object>: merge fields into one entry
+crew_backlog_patch() {
+  crew_backlog_update 'map(if .id == $id then . + $p + {updated_at: $t} else . end)' \
+    --arg id "$1" --argjson p "$2" --arg t "$(date -u +%FT%TZ)"
 }
 
 crew_backlog_get() {
   crew_state_init
-  jq -c ".[] | select(.id == \"$1\")" "$CREW_BACKLOG"
+  jq -c --arg id "$1" '.[] | select(.id == $id)' "$CREW_BACKLOG"
 }
 
+# newest entry for a slug (a slug can be reused after landing)
 crew_backlog_get_by_slug() {
   crew_state_init
-  jq -c ".[] | select(.slug == \"$1\")" "$CREW_BACKLOG"
+  jq -c --arg s "$1" '[.[] | select(.slug == $s)] | last // empty' "$CREW_BACKLOG"
+}
+
+crew_log_event() {  # crew_log_event <json-object>: append one line to log.jsonl
+  crew_state_init
+  printf '%s\n' "$(jq -c --arg t "$(date -u +%FT%TZ)" '{t: $t} + .' <<<"$1")" >>"$CREW_STATE_DIR/log.jsonl"
 }
 
 crew_backlog_list() {

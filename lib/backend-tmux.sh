@@ -29,16 +29,6 @@ crew_backend_send_text_line() {
   tmux send-keys -t "$t" -l -- "$2" && tmux send-keys -t "$t" Enter
 }
 
-crew_backend_send_literal() {
-  local t; t=$(crew_tmux_target "$1")
-  tmux send-keys -t "$t" -l -- "$2"
-}
-
-crew_backend_send_key() {
-  local t; t=$(crew_tmux_target "$1")
-  tmux send-keys -t "$t" "$2"
-}
-
 # verified submit: literal text, sleep, Enter, retry Enter until the pane's
 # bottom line looks idle (no trailing prompt-box glyph still showing input).
 crew_backend_send_text_submit() {
@@ -62,11 +52,6 @@ crew_backend_capture() {
   tmux capture-pane -p -t "$t" -S -"${2:-200}" 2>/dev/null
 }
 
-crew_backend_current_path() {
-  local t; t=$(crew_tmux_target "$1")
-  tmux display-message -p -t "$t" '#{pane_current_path}' 2>/dev/null
-}
-
 crew_backend_current_command() {
   local t; t=$(crew_tmux_target "$1")
   tmux display-message -p -t "$t" '#{pane_current_command}' 2>/dev/null
@@ -82,19 +67,8 @@ crew_backend_agent_state() {
   esac
 }
 
-crew_backend_agent_alive() {
-  case "$(crew_backend_agent_state "$1")" in
-    alive) printf 'alive' ;;
-    dead|missing) printf 'dead' ;;
-    *) printf 'unknown' ;;
-  esac
-}
-
 crew_backend_kill() {
   local t; t=$(crew_tmux_target "$1")
   tmux kill-window -t "$t" 2>/dev/null
 }
 
-crew_backend_resolve_bare_selector() {
-  tmux list-windows -t "$CREW_TMUX_SESSION" -F '#{window_name}' 2>/dev/null | grep -qxF "$1" && printf '%s:%s' "$CREW_TMUX_SESSION" "$1"
-}

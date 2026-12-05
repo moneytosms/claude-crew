@@ -26,7 +26,7 @@ crew-init            # from a Claude Code session (bin/ is on the Bash PATH), or
 |---|---|
 | Guards | `git-guard` (force-push, `reset --hard`, `git clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons, no deny lists. |
 | Checkpoints | Compaction at 200k tokens keeps files, commands, open questions and next step. At 85% of the 5h/7d usage window Claude is made to `/crew:checkpoint` first. |
-| Workers | `/crew:spawn` puts a Claude worker in its own git worktree, in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. `/crew:status`, `/crew:send`, `/crew:teardown`. |
+| Workers | `/crew:run` gives each ticket an interactive Claude worker in its own worktree (`.crew/worktrees/<slug>`), in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. Model from `dispatch.json`: haiku first, `crew-run --escalate` moves up on failure. Each worker's Stop hook reports DONE / BLOCKED / FAILED with token totals; `/crew:status`, `/crew:send`, `/crew:land` (refuses anything that could lose work). |
 | Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
 | Shipping | `/crew:ship` gates lint, build, test, then commits and opens a PR. `/crew:commit` for a plain commit. |
 

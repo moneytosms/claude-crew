@@ -1,0 +1,11 @@
+{
+  "default": { "model": "haiku", "effort": "medium" },
+  "rules": [
+    { "label": "spec", "model": "opus", "effort": "high" },
+    { "label": "architecture", "model": "opus", "effort": "high" },
+    { "size": "l", "model": "sonnet", "effort": "medium" }
+  ],
+  "ladder": ["haiku", "sonnet", "opus"],
+  "permission_mode": "auto",
+  "flag_failure_rate": 0.3
+}

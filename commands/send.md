@@ -1,5 +1,5 @@
 ---
-description: Send a steering message to a running crew worker by slug.
+description: Answer or steer a running crew worker by slug (puts a blocked task back in flight).
 ---
 
 # /crew:send

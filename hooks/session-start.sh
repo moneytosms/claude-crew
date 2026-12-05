@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# session-start.sh — SessionStart hook
-# Returns JSON with additionalContext (in-progress checkpoint) and
+# session-start.sh: SessionStart hook
+# Returns JSON with additionalContext (in-progress checkpoint, crew workers) and
 # sessionTitle (current git branch, so the tab is always orientated).
 #
 # stdin: { "source": "startup"|"resume"|"clear"|"compact", ... }
@@ -31,6 +31,14 @@ if [[ -f "$CHECKPOINT" ]] && grep -q "^Status: in-progress" "$CHECKPOINT" 2>/dev
   printf '=== CHECKPOINT (in-progress) ===\n' >> "$TMPCTX"
   cat "$CHECKPOINT" >> "$TMPCTX"
   printf '\n=================================\n' >> "$TMPCTX"
+fi
+
+# Crew: open workers and pending events, one line (nothing when the project has no crew state)
+STATE="${CLAUDE_PROJECT_DIR}/.crew/state"
+if [[ -f "$STATE/backlog.json" ]] && [[ ! -f "${CLAUDE_PROJECT_DIR}/.crew-task" ]]; then
+  LINE=$(jq -r '[.[] | select(.status != "landed" and .status != "abandoned")] | group_by(.status) | map("\(length) \(.[0].status)") | join(", ")' "$STATE/backlog.json" 2>/dev/null)
+  EV=$(ls "$STATE/wake-queue" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -n "$LINE" ]] && printf 'crew: %s; %s pending event(s). crew-status for detail.\n' "$LINE" "$EV" >> "$TMPCTX"
 fi
 
 # Current branch for session title (skip main/master — not informative)

@@ -81,22 +81,6 @@ crew_backend_send_text_line() {
   crew_herdr_cli pane run "$pane" "$2" >/dev/null 2>&1
 }
 
-crew_backend_send_literal() {
-  local pane; pane=$(crew_herdr_pane_of "$1")
-  crew_herdr_cli pane send-text "$pane" "$2" >/dev/null 2>&1
-}
-
-crew_backend_send_key() {
-  local pane key; pane=$(crew_herdr_pane_of "$1")
-  case "$2" in
-    Enter|enter) key=enter ;;
-    Escape|escape|Esc|esc) key=escape ;;
-    C-c|c-c|ctrl+c|Ctrl+C) key=ctrl+c ;;
-    *) key=$2 ;;
-  esac
-  crew_herdr_cli pane send-keys "$pane" "$key" >/dev/null 2>&1
-}
-
 # herdr `pane run` types + submits atomically (verified by upstream recon) —
 # no retry-loop needed the way tmux's literal-send-then-Enter does.
 crew_backend_send_text_submit() {
@@ -117,16 +101,6 @@ crew_backend_capture() {
   printf '%s' "$out" | tail -n "$lines"
 }
 
-crew_backend_current_path() {
-  local pane; pane=$(crew_herdr_pane_of "$1")
-  crew_herdr_cli pane get "$pane" 2>/dev/null | jq -r '.result.pane.foreground_cwd // empty' 2>/dev/null
-}
-
-crew_backend_current_command() {
-  local pane; pane=$(crew_herdr_pane_of "$1")
-  crew_herdr_cli pane process-info --pane "$pane" 2>/dev/null | jq -r '.result.command // empty' 2>/dev/null
-}
-
 # Verified against a live herdr 0.7.1 install: `agent get <pane>` returns
 # {"result":{"agent":{"agent_status":"idle|working|blocked|unknown", ...}}}
 # on success, or {"error":{"code":"agent_not_found"|"pane_not_found",...}}
@@ -143,16 +117,9 @@ crew_backend_agent_state() {
   esac
   agent_status=$(printf '%s' "$out" | jq -r '.result.agent.agent_status // empty' 2>/dev/null)
   case "$agent_status" in
-    idle|working|blocked) printf 'alive' ;;
+    blocked) printf 'blocked' ;;
+    idle|working) printf 'alive' ;;
     *) printf 'unreadable' ;;
-  esac
-}
-
-crew_backend_agent_alive() {
-  case "$(crew_backend_agent_state "$1")" in
-    alive) printf 'alive' ;;
-    dead|missing) printf 'dead' ;;
-    *) printf 'unknown' ;;
   esac
 }
 
@@ -161,16 +128,3 @@ crew_backend_kill() {
   crew_herdr_cli pane close "$pane" >/dev/null 2>&1
 }
 
-# ponytail: pane-list field name for the owning tab's label is unverified
-# against a live herdr install — resolve_bare_selector is a convenience
-# path (typing a raw slug instead of reading it from backlog.json), not
-# load-bearing; crew-send/crew-status always resolve targets from
-# backlog.json instead of calling this.
-crew_backend_resolve_bare_selector() {
-  local wsid panes pane_id
-  wsid=$(crew_herdr_workspace_id) || return 1
-  panes=$(crew_herdr_cli pane list --workspace "$wsid" 2>/dev/null) || return 1
-  pane_id=$(printf '%s' "$panes" | jq -r --arg l "$1" '.result.panes[]? | select(.tab_label == $l) | .pane_id' 2>/dev/null | head -1)
-  [ -n "$pane_id" ] || return 1
-  printf '%s:%s' "$wsid" "$pane_id"
-}

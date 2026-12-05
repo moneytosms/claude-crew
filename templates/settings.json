@@ -9,6 +9,9 @@
     "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/crew-root\"; [ -f \"$f\" ] && bash \"$(cat \"$f\")/hooks/statusline.sh\"",
     "padding": 1
   },
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "haiku"
+  },
   "permissions": {
     "allow": [
       "Bash(rtk *)",

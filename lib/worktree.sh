@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # worktree.sh — git worktree isolation helpers.
-# Sourced by bin/crew-spawn and bin/crew-teardown.
+# Sourced by bin/crew-run, crew-land, crew-status.
 
 crew_repo_root() {
   git rev-parse --show-toplevel 2>/dev/null
@@ -31,11 +31,15 @@ crew_assert_isolated_worktree() {
   root=$(crew_repo_root) || return 1
   main_wt=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
   [ -n "$main_wt" ] || { echo "error: could not determine main worktree" >&2; return 1; }
-  [ "$(cd "$path" 2>/dev/null && pwd)" != "$main_wt" ] || {
+  path=$(cd "$path" 2>/dev/null && pwd -P) || { echo "error: no such dir: $1" >&2; return 1; }
+  main_wt=$(cd "$main_wt" 2>/dev/null && pwd -P)
+  [ "$path" != "$main_wt" ] || {
     echo "error: target is the main checkout, not an isolated worktree" >&2
     return 1
   }
-  git worktree list --porcelain | grep -qF "worktree $(cd "$path" 2>/dev/null && pwd)" || {
+  git worktree list --porcelain | awk '/^worktree /{print substr($0, 10)}' | while IFS= read -r w; do
+    (cd "$w" 2>/dev/null && pwd -P)
+  done | grep -qxF "$path" || {
     echo "error: '$path' is not a registered git worktree" >&2
     return 1
   }
@@ -45,7 +49,8 @@ crew_assert_isolated_worktree() {
 crew_worktree_create() {
   local slug=$1 branch=$2 root wt_root path
   root=$(crew_repo_root) || return 1
-  wt_root="${CREW_WORKTREE_ROOT:-$(dirname "$root")/crew-worktrees}"
+  # inside the project (gitignored .crew/): the folder trust Claude Code asks for covers subfolders
+  wt_root="${CREW_WORKTREE_ROOT:-$root/.crew/worktrees}"
   mkdir -p "$wt_root"
   path="$wt_root/$slug"
   [ -e "$path" ] && { echo "error: worktree path already exists: $path" >&2; return 1; }

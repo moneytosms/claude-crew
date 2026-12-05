@@ -1,34 +1,40 @@
 #!/usr/bin/env bash
-# crew-status — bearings-style digest: backlog + pending wake events.
+# crew-status [--all]: open tasks, pending wake events, and per-model outcomes (haiku failure rate by label).
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/state.sh"
-source "$CREW_ROOT/lib/worktree.sh"
+source "$CREW_ROOT/lib/dispatch.sh"
 crew_state_init
+ALL=${1:-}
+TAB=$(printf '\t')
 
-echo "== backlog =="
-count=$(crew_backlog_list | jq 'length')
-if [ "$count" = "0" ]; then
-  echo "(empty — nothing spawned yet)"
-else
-  crew_backlog_list | jq -c '.[]' | while IFS= read -r entry; do
-    wt=$(printf '%s' "$entry" | jq -r .worktree_path)
-    branch=$(printf '%s' "$entry" | jq -r .branch)
-    landed="no"
-    [ -d "$wt" ] && crew_worktree_landed "$wt" "$branch" main 2>/dev/null && landed="yes"
-    printf '%s' "$entry" | jq -r --arg landed "$landed" \
-      '"\(.status)\t\(.slug)\t\(.branch)\t\(.backend)\tlanded=\($landed)\tupdated \(.updated_at)"'
-  done | column -t -s "$(printf '\t')"
-fi
+echo "== tasks${ALL:+ (all)} =="
+ROWS=$(jq -r --arg all "$ALL" '.[] | select($all != "" or (.status != "landed" and .status != "abandoned"))
+  | "\(.status)\t\(.slug)\t\(.model // "?")#\(.attempt // 1)\t\(.backend)\t\(.target)\t\(.branch)\t\(.updated_at)"' "$CREW_BACKLOG")
+if [ -z "$ROWS" ]; then echo "(none open; crew-status --all shows closed ones)"; else printf 'STATUS\tSLUG\tMODEL#TRY\tBACKEND\tTARGET\tBRANCH\tUPDATED\n%s\n' "$ROWS" | column -t -s "$TAB"; fi
 
 echo
 echo "== pending wake events =="
 shopt -s nullglob
 events=("$CREW_WAKE_DIR"/*.json)
 if [ ${#events[@]} -eq 0 ]; then
-  echo "(none — checked $CREW_WAKE_DIR, empty)"
+  echo "(none)"
 else
-  for f in "${events[@]}"; do
-    jq -r '"\(.class)\t\(.task_id)\t\(.reason)\t\(.detected_at)"' "$f"
-  done | column -t -s "$(printf '\t')"
+  for f in "${events[@]}"; do jq -r '"\(.class)\t\(.task_id)\t\(.reason)"' "$f"; done | column -t -s "$TAB"
+fi
+
+echo
+echo "== outcomes by model and label =="
+LOG="$CREW_STATE_DIR/log.jsonl"
+if [ ! -s "$LOG" ]; then
+  echo "(no finished attempts yet)"
+else
+  RATE=$(crew_dispatch_get flag_failure_rate 0.3)
+  jq -rs --argjson rate "$RATE" '
+    [.[] | select(.outcome != null)] | group_by([.model, (.label // "")])[]
+    | {m: .[0].model, l: (.[0].label // "-"), n: length, fail: ([.[] | select(.outcome != "DONE")] | length),
+       tin: (map(.tokens_in // 0) | add), tout: (map(.tokens_out // 0) | add)}
+    | "\(.m)\t\(.l)\t\(.n) runs\t\(.fail) not done\t\(.tin) in / \(.tout) out tok"
+      + (if .m == "haiku" and .n >= 3 and (.fail / .n) > $rate then "\tFLAG: start label \(.l) on sonnet in .crew/dispatch.json" else "" end)' "$LOG" \
+    | column -t -s "$TAB"
 fi

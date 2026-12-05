@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# auto-format.sh — PostToolUse hook (Edit|Write matcher)
-# Runs $PROJECT_FMT on the file that was just written/edited.
-# No-ops silently if PROJECT_FMT is unset or empty.
+# auto-format.sh: PostToolUse hook (Edit|Write matcher)
+# Runs the project formatter on the file that was just written/edited.
+# No-ops silently if no formatter is configured.
 # Always exits 0 — formatting failures must never block Claude.
 #
 # stdin JSON (Write):  { "tool_name": "Write", "tool_input": { "file_path": "...", "content": "..." }, ... }
@@ -10,8 +10,11 @@
 
 set -uo pipefail
 
-# No-op if formatter not configured
-[[ -z "${PROJECT_FMT:-}" ]] && exit 0
+# Formatter: $PROJECT_FMT, else the "- **Format:** <cmd>" line in CLAUDE.md ## Stack (skipped if a comment or "none").
+if [[ -z "${PROJECT_FMT:-}" ]]; then
+  PROJECT_FMT=$(sed -nE 's/^- \*\*Format:\*\*[[:space:]]*//p' "${CLAUDE_PROJECT_DIR:-$PWD}/CLAUDE.md" 2>/dev/null | head -1 | tr -d '`')
+  case "$PROJECT_FMT" in '<!--'*|none|None|'') exit 0 ;; esac
+fi
 
 INPUT=$(cat)
 

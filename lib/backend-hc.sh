@@ -9,19 +9,20 @@
 
 CREW_HC_SPACE="${CREW_HC_SPACE:-crew-$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")}"
 
-crew_hc() { hc "$@" --json; }
+crew_hc() { hc "$1" --json "${@:2}"; }  # --json before any program argv
 
 crew_backend_container_ensure() {
   command -v hc >/dev/null 2>&1 || { echo "error: hc not found (https://herdr.dev/core)" >&2; return 1; }
   command -v jq >/dev/null 2>&1 || { echo "error: jq not found (required for hc backend)" >&2; return 1; }
 }
 
-# crew_backend_create_task <label> <cwd> -> prints terminal address
+# crew_backend_create_task <label> <cwd> [program args...] -> prints terminal address
+# With a program, hc runs it directly (and tracks its idle/working/blocked status); without, a login shell.
 crew_backend_create_task() {
-  local label=$1 cwd=$2 out address
+  local label=$1 cwd=$2 out address; shift 2
   crew_backend_container_ensure || return 1
   out=$(crew_hc run --bg --no-parent --outlive-parent --no-notify --cwd "$cwd" \
-    --label "crew.task=$label" --label "herdr.space=$CREW_HC_SPACE" --label "herdr.tab=$label" 2>&1) \
+    --label "crew.task=$label" --label "herdr.space=$CREW_HC_SPACE" --label "herdr.tab=$label" ${1:+-- "$@"} 2>&1) \
     || { echo "error: hc run failed for $label: $out" >&2; return 1; }
   address=$(printf '%s' "$out" | jq -r '.address // empty' 2>/dev/null)
   [ -n "$address" ] || { echo "error: hc run returned no address for $label: $out" >&2; return 1; }
@@ -38,7 +39,7 @@ crew_backend_capture() {
   hc read "$1" --lines "$lines" 2>/dev/null | tail -n "$lines"
 }
 
-# alive while the foreground program is not a bare shell (the worker harness is running).
+# alive while the foreground program is not a bare shell; blocked when hc says the agent waits on a prompt.
 crew_backend_agent_state() {
   local out state fg
   out=$(crew_hc get "$1" 2>/dev/null) || { printf 'missing'; return 0; }
@@ -48,6 +49,7 @@ crew_backend_agent_state() {
     live) ;;
     *) printf 'unreadable'; return 0 ;;
   esac
+  [ "$(printf '%s' "$out" | jq -r '.status | if type == "object" then .state else . end // empty' 2>/dev/null)" = "blocked" ] && { printf 'blocked'; return 0; }
   fg=$(printf '%s' "$out" | jq -r '.foreground.argv[0] // empty' 2>/dev/null)
   case "${fg##*/}" in
     ''|bash|zsh|sh|fish|-bash|-zsh|-sh) printf 'dead' ;;

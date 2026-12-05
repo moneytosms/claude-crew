@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# crew-run <slug> "<task or ticket ref>" [--size s|m|l] [--label L] [--model M] [--effort E]
+#          [--backend auto|hc|herdr|tmux] [--delivery direct-pr|local-only]
+# crew-run --escalate <slug> ["<note for the stronger model>"]
+#
+# Starts one interactive Claude worker per ticket in its own worktree (.crew/worktrees/<slug>),
+# in a terminal you can watch (hc shows in the Herdr app). Model comes from dispatch.json:
+# haiku unless a rule says otherwise; --escalate relaunches the same worktree one rung up the ladder.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/worktree.sh"
+source "$CREW_ROOT/lib/state.sh"
+source "$CREW_ROOT/lib/dispatch.sh"
+die() { echo "crew-run: $*" >&2; exit 1; }
+usage="usage: crew-run <slug> \"<task>\" [--size s|m|l] [--label L] [--model M] [--effort E] [--backend B] [--delivery direct-pr|local-only] | crew-run --escalate <slug> [\"<note>\"]"
+
+SLUG=""; TASK=""; SIZE=""; LABEL=""; MODEL=""; EFFORT=""; DELIVERY="direct-pr"; ESCALATE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --size) SIZE=$2; shift 2 ;;
+    --label) LABEL=$2; shift 2 ;;
+    --model) MODEL=$2; shift 2 ;;
+    --effort) EFFORT=$2; shift 2 ;;
+    --backend) CREW_BACKEND=$2; shift 2 ;;
+    --delivery) DELIVERY=$2; shift 2 ;;
+    --escalate) ESCALATE=1; shift ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) if [ -z "$SLUG" ]; then SLUG=$1; else TASK="${TASK:+$TASK }$1"; fi; shift ;;
+  esac
+done
+[ -n "$SLUG" ] || die "$usage"
+case "$SLUG" in *[!a-z0-9-]*|-*|'') die "slug must be lowercase letters, digits, dashes: '$SLUG'" ;; esac
+[ ${#SLUG} -le 32 ] || die "slug longer than 32 chars"
+case "$DELIVERY" in direct-pr|local-only) ;; *) die "--delivery must be direct-pr or local-only" ;; esac
+case "$SIZE" in ''|s|m|l) ;; *) die "--size must be s, m or l" ;; esac
+
+crew_assert_main_checkout || exit 1
+ROOT=$(crew_repo_root)
+crew_state_init
+
+# Worktrees and the task marker must never show up as changes in the project.
+EXCLUDE="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+mkdir -p "$(dirname "$EXCLUDE")"
+for p in .crew/ .crew-task; do grep -qxF "$p" "$EXCLUDE" 2>/dev/null || echo "$p" >>"$EXCLUDE"; done
+
+if [ -n "$ESCALATE" ]; then
+  ENTRY=$(crew_backlog_get_by_slug "$SLUG")
+  [ -n "$ENTRY" ] || die "no task for slug '$SLUG'"
+  case "$(jq -r .status <<<"$ENTRY")" in landed|abandoned) die "task '$SLUG' is already $(jq -r .status <<<"$ENTRY")" ;; esac
+  ID=$(jq -r .id <<<"$ENTRY"); WT=$(jq -r .worktree_path <<<"$ENTRY"); BRANCH=$(jq -r .branch <<<"$ENTRY")
+  PREV=$(jq -r .model <<<"$ENTRY"); ATTEMPT=$(( $(jq -r '.attempt // 1' <<<"$ENTRY") + 1 ))
+  MODEL=${MODEL:-$(crew_dispatch_next "$PREV")}
+  [ -n "$MODEL" ] || die "'$PREV' is the top of the ladder; take this ticket yourself or split it"
+  EFFORT=${EFFORT:-$(jq -r '.effort // "medium"' <<<"$ENTRY")}
+  CREW_BACKEND=$(jq -r .backend <<<"$ENTRY")
+  source "$CREW_ROOT/lib/backend.sh"
+  crew_backend_kill "$(jq -r .target <<<"$ENTRY")" 2>/dev/null || true
+  BRIEF="$(crew_task_dir "$ID")/brief.md"
+  LAST=$(jq -rs --arg id "$ID" '[.[] | select(.id == $id and .outcome != null)] | last | select(.) | "\(.outcome): \(.reason // "")"' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
+  {
+    echo
+    echo "## Attempt $ATTEMPT ($MODEL, escalated from $PREV)"
+    echo "Previous attempt ended: ${LAST:-no outcome recorded (stalled or killed)}."
+    [ -n "$TASK" ] && echo "Note from the orchestrator: $TASK"
+    echo "The branch already holds the previous attempt's commits. Check \`git log\` and the working tree, keep what is right, then finish the task."
+  } >>"$BRIEF"
+  jq --arg m "$MODEL" '.model = $m' "$WT/.crew-task" >"$WT/.crew-task.tmp" && mv "$WT/.crew-task.tmp" "$WT/.crew-task"
+else
+  [ -n "$TASK" ] || die "$usage"
+  [ -z "$(crew_backlog_get_by_slug "$SLUG" | jq -r 'select(.status != "landed" and .status != "abandoned") | .id')" ] \
+    || die "slug '$SLUG' already has an open task; land it or pick another slug"
+  read -r R_MODEL R_EFFORT <<<"$(crew_dispatch "$SIZE" "$LABEL")"
+  MODEL=${MODEL:-$R_MODEL}; EFFORT=${EFFORT:-$R_EFFORT}; ATTEMPT=1
+  source "$CREW_ROOT/lib/backend.sh"
+  "$CREW_ROOT/bin/crew-doctor" "$CREW_BACKEND" >/dev/null || die "crew-doctor: missing deps for backend '$CREW_BACKEND' (run crew-doctor)"
+  ID="$(date +%s)-$SLUG"; BRANCH="crew/$SLUG"
+  WT=$(crew_worktree_create "$SLUG" "$BRANCH") || exit 1
+  TASK_DIR=$(crew_task_dir "$ID"); mkdir -p "$TASK_DIR"
+  git -C "$WT" rev-parse HEAD >"$TASK_DIR/.last_commit"
+  BRIEF="$TASK_DIR/brief.md"
+  {
+    echo "# Task: $SLUG"
+    echo
+    echo "$TASK"
+    echo
+    echo "## Where"
+    echo "- Worktree: $WT (branch \`$BRANCH\`). Work only here."
+    [ -f "$ROOT/.crew/notes.md" ] && echo "- Shared exploration notes: $ROOT/.crew/notes.md. Read them before exploring."
+    echo "- If the task names a ticket (issue number, URL or .scratch/ path), read it in full first; its acceptance criteria are the definition of done."
+    if [ -f "$ROOT/.crew/lessons.md" ]; then
+      echo
+      echo "## Lessons from past attempts"
+      tail -n 20 "$ROOT/.crew/lessons.md"
+    fi
+    echo
+    echo "## Done means"
+    echo "1. Tests for new behavior pass; run the project's lint/test commands from CLAUDE.md."
+    echo "2. Everything committed on \`$BRANCH\` (conventional commit messages)."
+    if [ "$DELIVERY" = direct-pr ]; then
+      echo "3. Pushed (\`git push -u origin $BRANCH\`) and a PR opened with \`gh pr create --fill\`."
+    else
+      echo "3. Do not push. The orchestrator merges locally."
+    fi
+    echo
+    echo "## Last line of your final message (exactly one)"
+    echo "- \`CREW_DONE\`"
+    echo "- \`CREW_BLOCKED: <what you need>\` (a question for the orchestrator)"
+    echo "- \`CREW_FAILED: <why>\` (you could not do it)"
+  } >"$BRIEF"
+  jq -n --arg id "$ID" --arg slug "$SLUG" --arg state "$CREW_STATE_DIR" --arg m "$MODEL" \
+    '{id:$id, slug:$slug, state_dir:$state, model:$m}' >"$WT/.crew-task"
+fi
+
+PERM=$(crew_dispatch_get permission_mode auto)
+LAUNCH=(claude --model "$MODEL" --effort "$EFFORT" --permission-mode "$PERM" -n "crew-$SLUG" "Read $BRIEF and do the task it describes.")
+if [ "$CREW_BACKEND" = hc ]; then
+  TARGET=$(crew_backend_create_task "$SLUG" "$WT" "${LAUNCH[@]}") || die "could not start worker terminal"
+else
+  TARGET=$(crew_backend_create_task "$SLUG" "$WT") || die "could not start worker terminal"
+  crew_backend_send_text_line "$TARGET" "$(printf '%q ' "${LAUNCH[@]}")"
+fi
+
+if [ -n "$ESCALATE" ]; then
+  crew_backlog_patch "$ID" "$(jq -n --arg m "$MODEL" --arg t "$TARGET" --argjson a "$ATTEMPT" '{model:$m, target:$t, attempt:$a, status:"in-flight"}')"
+  crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg from "$PREV" --arg to "$MODEL" '{id:$id, slug:$slug, event:"escalate", from:$from, to:$to}')"
+else
+  crew_backlog_append "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg branch "$BRANCH" --arg wt "$WT" \
+    --arg backend "$CREW_BACKEND" --arg target "$TARGET" --arg delivery "$DELIVERY" --arg model "$MODEL" \
+    --arg effort "$EFFORT" --arg size "$SIZE" --arg label "$LABEL" --arg brief "$BRIEF" --arg t "$(date -u +%FT%TZ)" \
+    '{id:$id, slug:$slug, branch:$branch, worktree_path:$wt, backend:$backend, target:$target, delivery_mode:$delivery,
+      model:$model, effort:$effort, size:$size, label:$label, attempt:1, brief:$brief, status:"in-flight", created_at:$t, updated_at:$t}')"
+  crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg m "$MODEL" --arg size "$SIZE" --arg label "$LABEL" '{id:$id, slug:$slug, event:"start", model:$m, size:$size, label:$label}')"
+fi
+
+"$CREW_ROOT/bin/crew-watch" --bg || echo "warning: could not start crew-watch; run: crew-watch --bg" >&2
+
+echo "started $SLUG: model=$MODEL effort=$EFFORT attempt=$ATTEMPT backend=$CREW_BACKEND target=$TARGET"
+echo "brief: $BRIEF"
+case "$CREW_BACKEND" in
+  hc)    echo "watch: Herdr app, space '$CREW_HC_SPACE', tab '$SLUG' (or: hc attach $TARGET)" ;;
+  herdr) echo "watch: herdr attach --session ${CREW_HERDR_SESSION:-crew}" ;;
+  tmux)  echo "watch: tmux attach -t ${CREW_TMUX_SESSION:-crew}" ;;
+esac

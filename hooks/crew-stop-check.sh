@@ -1,74 +1,34 @@
 #!/usr/bin/env bash
-# crew-stop-check.sh — Stop hook
-# Surfaces crew/'s wake-queue to the supervisor session when it goes idle.
-# Returns additionalContext (not decision:block) so feedback shows
-# without a hook-error notice.
-#
-# Decision order:
-#   1. stop_hook_active=true      → exit 0 (loop guard)
-#   2. .crew/state/wake-queue/ empty → exit 0 (idle path, zero extra tokens)
-#   3. non-empty                  → additionalContext with the highest-
-#                                    priority event (signal > stale > check),
-#                                    then delete the consumed file
-#
-# NOTE: whether returning additionalContext here can actually interrupt an
-# already-idle/stopped session (vs. only ever surfacing on the *next*
-# natural turn) is unverified — see crew/docs/hooks.md. This hook is safe
-# either way: worst case it's inert until the next turn.
-#
-# stdin JSON: { "stop_hook_active": bool, ... }
-# stdout: JSON with hookSpecificOutput.additionalContext (or empty → allow stop)
-
+# crew-stop-check.sh: orchestrator Stop hook. Zero cost when the project has no crew state.
+#  1. Pending wake events (worker done/blocked/failed/idle, permission prompt, crash, stall): continue the
+#     turn once with the most urgent one so Claude acts on it. Consumed events are deleted.
+#  2. Turn-end guard: workers in flight but no live crew-watch means nobody would notice them finish
+#     or hang, so block once and say how to re-arm it.
 set -uo pipefail
-
-CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
-WAKE_DIR="${CLAUDE_PROJECT_DIR}/.crew/state/wake-queue"
-
+DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
+[ -f "$DIR/.crew-task" ] && exit 0  # worker session: worker-stop.sh handles it
+STATE="$DIR/.crew/state"
+[ -d "$STATE" ] || exit 0
 INPUT=$(cat)
+[ "$(jq -r '.stop_hook_active // false' <<<"$INPUT" 2>/dev/null)" = "true" ] && exit 0
 
-STOP_ACTIVE=$(printf '%s' "$INPUT" | python3 -c "
-import sys, json
-try:    print('true' if json.load(sys.stdin).get('stop_hook_active', False) else 'false')
-except: print('false')
-" 2>/dev/null || echo "false")
-[[ "$STOP_ACTIVE" == "true" ]] && exit 0
-
-[ -d "$WAKE_DIR" ] || exit 0
 shopt -s nullglob
-EVENTS=("$WAKE_DIR"/*.json)
-[ ${#EVENTS[@]} -eq 0 ] && exit 0
+EVENTS=("$STATE"/wake-queue/*.json)
+if [ ${#EVENTS[@]} -gt 0 ]; then
+  rank() { case "$(jq -r .class "$1")" in signal) echo 0 ;; stale) echo 1 ;; *) echo 2 ;; esac; }
+  BEST=""; BR=9
+  for f in "${EVENTS[@]}"; do r=$(rank "$f"); [ "$r" -lt "$BR" ] && { BR=$r; BEST=$f; }; done
+  SLUG=$(jq -r --arg id "$(jq -r .task_id "$BEST")" '.[] | select(.id == $id) | .slug' "$STATE/backlog.json" 2>/dev/null)
+  MSG=$(jq -r --arg slug "${SLUG:-?}" --argjson more "$(( ${#EVENTS[@]} - 1 ))" \
+    '"crew: \($slug) (\(.class)): \(.reason)" + (if $more > 0 then " (+\($more) more: crew-status)" else "" end)' "$BEST")
+  rm -f "$BEST"
+  jq -n --arg r "$MSG. Next: DONE -> /crew:land ${SLUG:-<slug>}; BLOCKED or idle -> crew-send; FAILED or stale -> crew-run --escalate ${SLUG:-<slug>}." \
+    '{decision:"block", reason:$r}'
+  exit 0
+fi
 
-# priority: signal > stale > check
-PICK=""
-for class in signal stale check; do
-  for f in "${EVENTS[@]}"; do
-    if grep -q "\"class\":\"$class\"" "$f" 2>/dev/null || grep -q "\"class\": *\"$class\"" "$f" 2>/dev/null; then
-      PICK="$f"
-      break 2
-    fi
-  done
-done
-[ -n "$PICK" ] || PICK="${EVENTS[0]}"
-
-python3 - "$PICK" <<'PYEOF'
-import sys, json
-path = sys.argv[1]
-try:
-    with open(path) as fh:
-        ev = json.load(fh)
-except Exception:
-    sys.exit(0)
-msg = (
-  f"crew: task {ev.get('task_id','?')} ({ev.get('class','?')}): {ev.get('reason','')}. "
-  "Run crew-status for the full picture, or crew-send to steer it."
-)
-print(json.dumps({
-  "hookSpecificOutput": {
-    "hookEventName": "Stop",
-    "additionalContext": msg
-  }
-}))
-PYEOF
-
-rm -f "$PICK"
+INFLIGHT=$(jq '[.[] | select(.status == "in-flight")] | length' "$STATE/backlog.json" 2>/dev/null || echo 0)
+if [ "${INFLIGHT:-0}" -gt 0 ] && ! { [ -f "$STATE/watch.pid" ] && kill -0 "$(cat "$STATE/watch.pid")" 2>/dev/null; }; then
+  jq -n --arg n "$INFLIGHT" '{decision:"block", reason:"crew: \($n) worker(s) in flight and crew-watch is not running, so nothing will notice them finish or hang. Run: crew-watch --bg"}'
+fi
 exit 0
