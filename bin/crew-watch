@@ -29,7 +29,12 @@ if [ "${1:-}" = "--bg" ]; then
   fi
   exit $?
 fi
-echo $$ >"$PIDFILE"
+# Claim the pidfile atomically (noclobber): two quick crew-runs both pass the check above before either loop starts.
+claim() { ( set -C; echo $$ >"$PIDFILE" ) 2>/dev/null; }
+if ! claim; then
+  kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null && { echo "crew-watch already running (pid $(cat "$PIDFILE"))" >&2; exit 0; }
+  rm -f "$PIDFILE"; claim || { echo "crew-watch: another instance just started" >&2; exit 0; }
+fi
 trap 'rm -f "$PIDFILE"' EXIT
 
 echo "crew-watch: polling every ${CREW_POLL_INTERVAL}s (pid $$)" >&2

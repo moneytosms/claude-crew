@@ -14,7 +14,11 @@ INPUT=$(cat)
 [ "$(jq -r '.stop_hook_active // false' <<<"$INPUT" 2>/dev/null)" = "true" ] && exit 0
 
 shopt -s nullglob
-EVENTS=("$STATE"/wake-queue/*.json)
+# Take the events out of the queue before reading them: a new event written meanwhile stays queued, not deleted unseen.
+TAKE="$STATE/wake-taken"
+QUEUED=("$STATE"/wake-queue/*.json)
+[ ${#QUEUED[@]} -eq 0 ] || { mkdir -p "$TAKE" && mv -f "${QUEUED[@]}" "$TAKE"/; }
+EVENTS=("$TAKE"/*.json)
 if [ ${#EVENTS[@]} -gt 0 ]; then
   # All pending events in one continuation, most urgent first, each with its next command.
   MSG=$(jq -rs '
@@ -26,7 +30,7 @@ if [ ${#EVENTS[@]} -gt 0 ]; then
     map(. + {slug: (.task_id | sub("^[0-9]+-"; "")), r: ({signal: 0, stale: 1}[.class] // 2)}) | sort_by(.r)
     | "crew: \(length) event(s)\n" + (map("- \(.slug) (\(.class)): \(.reason). Next: \(next)") | join("\n"))' "${EVENTS[@]}")
   # consume events only once surfaced; an unreadable event file is reported, not silently dropped
-  [ -n "$MSG" ] || { jq -n --arg d "$STATE/wake-queue" '{decision:"block", reason:"crew: could not read the pending events in \($d). Look at the files there (one JSON object each), fix or delete the bad one."}'; exit 0; }
+  [ -n "$MSG" ] || { mv -n "${EVENTS[@]}" "$STATE/wake-queue/"; jq -n --arg d "$STATE/wake-queue" '{decision:"block", reason:"crew: could not read the pending events in \($d). Look at the files there (one JSON object each), fix or delete the bad one."}'; exit 0; }
   jq -n --arg r "$MSG" '{decision:"block", reason:$r}' && rm -f "${EVENTS[@]}"
   exit 0
 fi

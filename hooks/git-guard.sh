@@ -33,7 +33,8 @@ g() { timeout 3 git -C "$DIR" "$@" 2>/dev/null; }
 
 # Strip quoted string literals (commit messages, echo text, etc.) so prose
 # mentioning a dangerous pattern isn't mistaken for an actual invocation.
-CMD=$(printf '%s' "$CMD" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
+# First drop git's global -C <dir> / -c <k=v> so `git -C wt push -f` reads as `git push -f`.
+CMD=$(printf '%s' "$CMD" | sed -E "s/git( +-[Cc] +(\"[^\"]*\"|'[^']*'|[^ ;&|'\"]+))+/git/g; s/'[^']*'//g; s/\"[^\"]*\"//g")
 
 [[ -z "$CMD" ]] && exit 0
 

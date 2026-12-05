@@ -41,6 +41,7 @@ crew_state_init
 # Worktrees and the task marker must never show up as changes in the project.
 EXCLUDE="$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 mkdir -p "$(dirname "$EXCLUDE")"
+[ -z "$(tail -c 1 "$EXCLUDE" 2>/dev/null)" ] || echo >>"$EXCLUDE"
 for p in .crew/ .crew-task .crew-brief.md .crew-todo.md .claude/state/; do grep -qxF "$p" "$EXCLUDE" 2>/dev/null || echo "$p" >>"$EXCLUDE"; done
 
 if [ -n "$ESCALATE" ]; then
@@ -56,7 +57,7 @@ if [ -n "$ESCALATE" ]; then
   source "$CREW_ROOT/lib/backend.sh"
   crew_backend_kill "$(jq -r .target <<<"$ENTRY")" 2>/dev/null || true
   BRIEF="$(crew_task_dir "$ID")/brief.md"
-  LAST=$(jq -rs --arg id "$ID" '[.[] | select(.id == $id and .outcome != null)] | last | select(.) | "\(.outcome): \(.reason // "")"' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
+  LAST=$(jq -rs --arg id "$ID" --argjson a "$((ATTEMPT - 1))" '[.[] | select(.id == $id and .outcome != null and (.attempt // 1) == $a)] | last | select(.) | "\(.outcome): \(.reason // "")"' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
   {
     echo
     echo "## Attempt $ATTEMPT ($MODEL, escalated from $PREV)"

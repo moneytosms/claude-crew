@@ -18,6 +18,7 @@ mv "$tmp" .claude/settings.json
 echo "ok   .claude/settings.json (statusline, compaction 200k, /ship override)"
 
 touch .gitignore
+[ -z "$(tail -c 1 .gitignore)" ] || echo >>.gitignore  # no trailing newline: the first append would join its last line
 for line in .crew/ .claude/state/ .claude/settings.local.json; do
   grep -qxF "$line" .gitignore || echo "$line" >>.gitignore
 done

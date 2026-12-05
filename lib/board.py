@@ -282,8 +282,14 @@ for l in runs:
     m[0] += 1
     m[1] += l["outcome"] == "DONE"
 stats = " · ".join(f"{m} {d}/{n} done" for m, (n, d) in sorted(by_model.items())) or "no finished runs yet"
-spent = sum(l.get("cost_usd") or 0 for l in runs) + sum(
-    load(f"{state}/tasks/{t['id']}/live.json", {}).get("cost") or 0 for t in tasks if t["status"] == "in-flight")
+# cost_usd is the session's running total at each outcome: keep the last per attempt, the live one for running attempts
+per_attempt = {(l.get("id"), l.get("attempt", 1)): l.get("cost_usd") or 0 for l in runs}
+for t in tasks:
+    if t["status"] == "in-flight":
+        live_cost = load(f"{state}/tasks/{t['id']}/live.json", {}).get("cost")
+        if live_cost is not None:
+            per_attempt[(t["id"], t.get("attempt", 1))] = live_cost
+spent = sum(per_attempt.values())
 if spent:
     stats += f" · ≈{money(spent)} API-equiv"
 roster = " · ".join(x for x in [

@@ -12,7 +12,7 @@ CREW_STATE_DIR=$(jq -r .state_dir "$MARK"); export CREW_STATE_DIR
 ID=$(jq -r .id "$MARK"); SLUG=$(jq -r .slug "$MARK"); MODEL=$(jq -r .model "$MARK")
 source "${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/lib/state.sh"
 
-LINE=$(jq -r '.last_assistant_message // ""' <<<"$INPUT" | grep -E '^`?CREW_(DONE|BLOCKED|FAILED)' | tail -1 | tr -d '`')
+LINE=$(jq -r '.last_assistant_message // ""' <<<"$INPUT" | grep -E '^[`*]*CREW_(DONE|BLOCKED|FAILED)' | tail -1 | tr -d '`*')
 case "$LINE" in
   CREW_DONE*)    OUTCOME=DONE;    STATUS=review ;;
   CREW_BLOCKED*) OUTCOME=BLOCKED; STATUS=blocked ;;

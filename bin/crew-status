@@ -50,9 +50,10 @@ else
   jq -rs --argjson rate "$RATE" "$MONEY"'
     [.[] | select(.outcome != null)] | group_by([.model, (.label // "")])[]
     | {m: .[0].model, l: (.[0].label | if . == null or . == "" then "-" else . end), n: length, fail: ([.[] | select(.outcome != "DONE")] | length),
-       tin: (map(.tokens_in // 0) | add), tout: (map(.tokens_out // 0) | add), usd: (map(.cost_usd // 0) | add)}
+       last: (group_by([.id, .attempt]) | map(.[-1]))}
+    | . + {tin: (.last | map(.tokens_in // 0) | add), tout: (.last | map(.tokens_out // 0) | add), usd: (.last | map(.cost_usd // 0) | add)}
     | "\(.m)\t\(.l)\t\(.n) runs\t\(.fail) not done\t\(.tin) in / \(.tout) out tok\t\(.usd | money)"
       + (if .m == "haiku" and .l != "-" and .n >= 3 and (.fail / .n) > $rate then "\tFLAG: start label \(.l) on sonnet in .crew/dispatch.json" else "" end)' "$LOG" \
     | column -t -s "$TAB"
-  jq -rs "$MONEY"'"total: \(map(.cost_usd // 0) | add | money) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
+  jq -rs "$MONEY"'"total: \([.[] | select(.cost_usd != null)] | group_by([.id, .attempt]) | map(.[-1].cost_usd) | add // 0 | money) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
 fi

@@ -15,4 +15,6 @@ source "$CREW_ROOT/lib/backend.sh"
 TARGET=$(jq -r .target <<<"$ENTRY")
 crew_backend_send_text_submit "$TARGET" "$MSG" || { echo "error: send to $SLUG ($TARGET) failed; is the worker blocked on a prompt? open its tab" >&2; exit 1; }
 crew_backlog_set_status "$(jq -r .id <<<"$ENTRY")" in-flight
+# back in flight: the watcher may have exited while nothing was running
+"$CREW_ROOT/bin/crew-watch" --bg >/dev/null 2>&1 || echo "warning: could not start crew-watch; run: crew-watch --bg" >&2
 echo "sent to $SLUG ($TARGET)"

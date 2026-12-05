@@ -35,6 +35,7 @@ def action(name, i):
 path = newest_transcript(src) if os.path.isdir(src) else src
 t = {"in": 0, "out": 0, "cache_read": 0, "cache_write": 0}
 recent = []
+seen = set()
 try:
     for line in open(path):
         try:
@@ -42,7 +43,10 @@ try:
         except Exception:
             continue
         msg = e.get("message") or {}
-        u = msg.get("usage") or {}
+        # one API response is written as one line per content block, each repeating its usage: count it once
+        u = {} if msg.get("id") in seen else (msg.get("usage") or {})
+        if msg.get("id"):
+            seen.add(msg["id"])
         t["in"] += u.get("input_tokens", 0)
         t["out"] += u.get("output_tokens", 0)
         t["cache_read"] += u.get("cache_read_input_tokens", 0)

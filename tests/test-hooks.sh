@@ -59,6 +59,10 @@ J
 U=$(python3 "$CREW_ROOT/lib/usage.py" "$TMP/tools.jsonl" haiku "$CREW_ROOT/templates/dispatch.json")
 [ "$(jq -r '"\(.now)|\(.recent | length)|\(.recent[0].a)|\(.out)"' <<<"$U")" = "run: npm test|2|edit auth.ts|3" ] || fail "usage actions: $U"
 echo "ok: usage.py reads the last action"
+# one response split over several lines repeats its usage; count it once
+printf '%s\n' '{"message":{"id":"m1","usage":{"output_tokens":5}}}' '{"message":{"id":"m1","usage":{"output_tokens":5}}}' '{"message":{"id":"m2","usage":{"output_tokens":2}}}' >"$TMP/dup.jsonl"
+[ "$(python3 "$CREW_ROOT/lib/usage.py" "$TMP/dup.jsonl" haiku "$CREW_ROOT/templates/dispatch.json" | jq .out)" = 7 ] || fail "usage dedup by message id"
+echo "ok: usage.py counts a split response once"
 
 crew_backlog_set_status 1-demo in-flight
 OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$PROJ bash "$CREW_ROOT/hooks/crew-stop-check.sh")
@@ -74,4 +78,9 @@ mkdir -p "$WT/.claude/state"; echo '{"five_hour":{"used_percentage":99,"resets_a
 OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$WT bash "$CREW_ROOT/hooks/usage-checkpoint.sh")
 [ -z "$OUT" ] || fail "usage-checkpoint must skip workers"
 echo "ok: no forced checkpoint in workers"
+guard() { jq -n --arg c "$1" '{tool_input:{command:$c}}' | bash "$CREW_ROOT/hooks/git-guard.sh" >/dev/null 2>&1; }
+guard 'git -C "/a b" push --force' && fail "git-guard missed git -C push --force"
+guard 'git -C /tmp reset --hard' && fail "git-guard missed git -C reset --hard"
+guard 'git -C /tmp status' || fail "git-guard blocked git -C status"
+echo "ok: git-guard sees through git -C"
 echo "all hook checks passed"
