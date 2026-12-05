@@ -37,9 +37,12 @@ crew_assert_isolated_worktree() {
     echo "error: target is the main checkout, not an isolated worktree" >&2
     return 1
   }
-  git worktree list --porcelain | awk '/^worktree /{print substr($0, 10)}' | while IFS= read -r w; do
+  # collect first: grep -q exits on the first match, and under pipefail the SIGPIPE'd loop fails the check
+  local all
+  all=$(git worktree list --porcelain | awk '/^worktree /{print substr($0, 10)}' | while IFS= read -r w; do
     (cd "$w" 2>/dev/null && pwd -P)
-  done | grep -qxF "$path" || {
+  done)
+  grep -qxF "$path" <<<"$all" || {
     echo "error: '$path' is not a registered git worktree" >&2
     return 1
   }

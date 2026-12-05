@@ -136,6 +136,10 @@ LAUNCH=(claude --model "$MODEL" --effort "$EFFORT" --permission-mode "$PERM" -n 
 # settings. Measured: halves the context every worker request re-reads (36.5k -> 18k tokens on this machine).
 if [ "$(crew_dispatch_get worker_setup lean)" = lean ]; then
   LAUNCH+=(--strict-mcp-config --setting-sources project,local --plugin-dir "$CREW_ROOT")
+  # but keep your commit attribution choice (e.g. no Co-authored-by line)
+  ATTR=$(jq -c '{includeCoAuthoredBy, attribution} | with_entries(select(.value != null))' \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" 2>/dev/null)
+  [ -z "$ATTR" ] || [ "$ATTR" = "{}" ] || LAUNCH+=(--settings "$ATTR")
 fi
 LAUNCH+=("Read .crew-brief.md and do the task it describes.")
 if [ "$CREW_BACKEND" = hc ]; then

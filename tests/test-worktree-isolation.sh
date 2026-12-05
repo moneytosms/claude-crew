@@ -29,6 +29,11 @@ if ! crew_assert_isolated_worktree "$TMP/wt1"; then
 fi
 echo "ok: assert_isolated_worktree passes on a real worktree"
 
+# many worktrees, target listed early: must still pass (grep -q + pipefail SIGPIPE regression)
+for i in 2 3 4 5 6; do git worktree add -q "$TMP/wt$i" -b crew/wt$i; done
+for i in 1 2 6; do crew_assert_isolated_worktree "$TMP/wt$i" || { echo "FAIL: wt$i rejected among many worktrees" >&2; exit 1; }; done
+echo "ok: assert_isolated_worktree passes among many worktrees"
+
 if crew_assert_isolated_worktree "$TMP/main" 2>/dev/null; then
   echo "FAIL: assert_isolated_worktree accepted the main checkout" >&2
   exit 1
