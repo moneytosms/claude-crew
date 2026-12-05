@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# crew-board [--open] [--quiet] [--tracker auto|local|github|none]
+# Writes <project>/.crew/board.html: tickets (local .scratch/ or GitHub issues) joined with crew workers,
+# in six columns (backlog, ready, running, needs you, review, done). The page refreshes itself every 10s;
+# crew-run, crew-land and crew-watch rewrite it once it exists. Read-only on the tracker.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/state.sh"
+OPEN=""; QUIET=""; TRACKER=auto
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --open) OPEN=1; shift ;;
+    --quiet) QUIET=1; shift ;;
+    --tracker) TRACKER=$2; shift 2 ;;
+    *) echo "usage: crew-board [--open] [--quiet] [--tracker auto|local|github|none]" >&2; exit 1 ;;
+  esac
+done
+ROOT=$(crew_project_root) || { echo "crew-board: not in a git repo" >&2; exit 1; }
+crew_state_init
+if [ "$TRACKER" = auto ]; then
+  if ls "$ROOT"/.scratch/*/issues/*.md >/dev/null 2>&1; then TRACKER=local
+  elif grep -qi 'github' "$ROOT/docs/agents/issue-tracker.md" 2>/dev/null && command -v gh >/dev/null; then TRACKER=github
+  else TRACKER=none; fi
+fi
+OUT="$ROOT/.crew/board.html"
+python3 "$CREW_ROOT/lib/board.py" "$ROOT" "$CREW_STATE_DIR" "$TRACKER" >"$OUT.tmp" && mv "$OUT.tmp" "$OUT" || { rm -f "$OUT.tmp"; echo "crew-board: render failed" >&2; exit 1; }
+[ -n "$QUIET" ] || echo "board: $OUT ($TRACKER tracker)"
+if [ -n "$OPEN" ]; then
+  if command -v wslpath >/dev/null && command -v explorer.exe >/dev/null; then explorer.exe "$(wslpath -w "$OUT")"
+  elif command -v open >/dev/null; then open "$OUT"
+  elif command -v xdg-open >/dev/null; then xdg-open "$OUT" >/dev/null 2>&1 &
+  elif command -v cygstart >/dev/null; then cygstart "$OUT"
+  else echo "open it in a browser: file://$OUT"; fi
+fi

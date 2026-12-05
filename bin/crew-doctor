@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crew-doctor — check deps for the selected (or given) backend.
+# crew-doctor: check deps for the selected (or given) backend.
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/backend.sh" 2>/dev/null || true
@@ -52,6 +52,11 @@ esac
 if ! claude plugin list 2>/dev/null | grep -q 'mattpocock-skills@'; then
   echo "  WARN mattpocock-skills not installed: claude plugin install mattpocock-skills@claude-plugins-official"
 fi
+
+# optional offload targets (crew-offload)
+for t in opencode agy; do
+  command -v "$t" >/dev/null 2>&1 && echo "  ok   $t (offload)" || echo "  info $t not installed (optional, for crew-offload)"
+done
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "  MISSING not inside a git repo"; ok=1; }
 

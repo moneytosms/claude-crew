@@ -1,6 +1,25 @@
 # claude-crew revamp: solo software factory
 
-Status: **Phases 0-2 done** (2026-12-05, branch `feat/factory-revamp`). Phases 3-4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+Status: **Phases 0-3 done** (2026-12-05, branch `feat/factory-revamp`). Phase 4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+
+## Phase 3: done and verified
+
+| Change | Verified |
+|---|---|
+| `crew-board` + `lib/board.py`: tracker auto-detect (`.scratch/*/issues/*.md` > GitHub per `docs/agents/issue-tracker.md` > none), joins tasks to tickets by ticket ref in the task text, six columns (backlog, ready, running, needs you, review, done), header roster + done rate per model, refreshes every 10s, rewritten by crew-run/crew-land/crew-watch once it exists; GitHub issues cached 120s; `--open` handles macOS, Linux, WSL, Git Bash | `tests/test-board.sh` (local + GitHub fixture); live `--tracker github` on this repo (0 issues) |
+| Board palettes, three rendered, switchable, saved in localStorage; default follows OS light/dark: **workshop** `#F4F1EA` paper / `#1F1D1A` ink / `#E4572E` signal orange (factory floor, orange = needs attention), **terminal** `#111412` / `#D8E0DA` / `#5BD08A` green + `#FF6B5A` coral (matches the Herdr/terminal dark), **concrete** `#E6E7E3` / `#22262A` / `#0F8B8D` teal + `#D1495B` red (neutral industrial) | not screenshotted: no browser on this machine |
+| Crew band mod in the plugin itself (`hooks/hooks.json` `modules: ["./band.tsx"]` next to the command hooks, contract `types/index.d.ts`): one line above the prompt (`⛭ crew · 2 working (haiku) · 1 need you · 1 to land`), toasts when a worker goes to review/blocked/failed, polls `.crew/state` every 5s, draws nothing without crew state | `claude plugin validate .` lists the module; `claude plugin test .` 2/2 (`tests/band.test.tsx`); `tsc` clean against the 2.1.337 API types |
+| `crew-offload <opencode|agy|auto>`: read-only (opencode `--agent plan --format json`, agy `--mode plan -p`), timeout (default 300s), refuses secret-looking questions, 4000-char cap with a truncation hint, full answer in `.crew/state/offload/`, logged | live: opencode 10s and agy 22s answered correctly; `tests/test-offload.sh` (stub, offline) |
+| `/crew:board`, `/crew:offload` commands; doctor lists offload targets; README + template updated | validate |
+
+Deviations from the plan, and why:
+- **No statusline crew line.** The band shows the same thing, updates every 5s without waiting for a turn, and adds toasts; two places for one fact breaks "one way". Statusline keeps model, context and usage.
+- **No codex target.** Not installed here and its flags could not be checked; opencode and agy were the ones asked for.
+- **quota-axi and gh-axi skipped.** Neither is installed; their interfaces were not verified, so nothing calls them.
+
+Gaps:
+- Band verified by validator, unit test and types, not yet seen in a live session: it loads after `/reload-plugins` or a restart.
+- Board design not checked visually (no browser installed). Open `.crew/board.html` once and say if anything looks off.
 
 ## Phase 2: done and verified
 

@@ -126,12 +126,13 @@ if [ -n "$ESCALATE" ]; then
 else
   crew_backlog_append "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg branch "$BRANCH" --arg wt "$WT" \
     --arg backend "$CREW_BACKEND" --arg target "$TARGET" --arg delivery "$DELIVERY" --arg model "$MODEL" \
-    --arg effort "$EFFORT" --arg size "$SIZE" --arg label "$LABEL" --arg brief "$BRIEF" --arg t "$(date -u +%FT%TZ)" \
+    --arg effort "$EFFORT" --arg size "$SIZE" --arg label "$LABEL" --arg brief "$BRIEF" --arg task "$TASK" --arg t "$(date -u +%FT%TZ)" \
     '{id:$id, slug:$slug, branch:$branch, worktree_path:$wt, backend:$backend, target:$target, delivery_mode:$delivery,
-      model:$model, effort:$effort, size:$size, label:$label, attempt:1, brief:$brief, status:"in-flight", created_at:$t, updated_at:$t}')"
+      model:$model, effort:$effort, size:$size, label:$label, attempt:1, brief:$brief, task:$task, status:"in-flight", created_at:$t, updated_at:$t}')"
   crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg m "$MODEL" --arg size "$SIZE" --arg label "$LABEL" '{id:$id, slug:$slug, event:"start", model:$m, size:$size, label:$label}')"
 fi
 
+[ -f "$ROOT/.crew/board.html" ] && "$CREW_ROOT/bin/crew-board" --quiet
 "$CREW_ROOT/bin/crew-watch" --bg || echo "warning: could not start crew-watch; run: crew-watch --bg" >&2
 
 echo "started $SLUG: model=$MODEL effort=$EFFORT attempt=$ATTEMPT backend=$CREW_BACKEND target=$TARGET"

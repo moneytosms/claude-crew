@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# test-offload.sh: secret refusal, truncation hint and logging, with a stub agy (no network).
+set -euo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/bin"; printf '#!/bin/sh\npython3 -c "print(\\"x\\" * 5000)"\n' >"$TMP/bin/agy"; chmod +x "$TMP/bin/agy"
+export PATH="$TMP/bin:$PATH"
+cd "$TMP" && git init -q
+if "$CREW_ROOT/bin/crew-offload" agy "why does api_key=abcd1234efgh fail" 2>/dev/null; then echo "FAIL: secret not refused" >&2; exit 1; fi
+echo "ok: secret-looking question refused"
+OUT=$("$CREW_ROOT/bin/crew-offload" agy "summarize the repo")
+grep -q 'showing 4000/5001 chars' <<<"$OUT" || { echo "FAIL: truncation hint: $(tail -2 <<<"$OUT")" >&2; exit 1; }
+echo "ok: long answer truncated with hint"
+[ "$(tail -1 .crew/state/log.jsonl | jq -r .event)" = offload ] || { echo "FAIL: not logged" >&2; exit 1; }
+echo "ok: offload logged"
+echo "all offload checks passed"

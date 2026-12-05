@@ -2,9 +2,18 @@
   "name": "crew",
   "version": "0.2.0",
   "description": "Solo-dev software factory for Claude Code: tickets in, visible workers in Herdr (hc), haiku-first routing, guards and checkpoints.",
-  "author": { "name": "moneytosms" },
+  "author": {
+    "name": "moneytosms"
+  },
   "homepage": "https://github.com/moneytosms/claude-crew",
   "repository": "https://github.com/moneytosms/claude-crew",
   "license": "MIT",
-  "keywords": ["orchestration", "worktrees", "herdr", "tickets", "hooks"]
+  "keywords": [
+    "orchestration",
+    "worktrees",
+    "herdr",
+    "tickets",
+    "hooks"
+  ],
+  "types": "./types/index.d.ts"
 }

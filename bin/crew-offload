@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# crew-offload <opencode|agy|auto> "<question>" [--timeout SECS] [--model M] [--full]
+# Ask another provider's agent a READ-ONLY question about this repo (opencode --agent plan, agy --mode plan),
+# to save Claude tokens or quota on lookups, second opinions and summaries. Never for edits.
+# Refuses a question that contains secret-looking text (it leaves this machine). Answer is capped at
+# 4000 chars on stdout; the full answer is saved under .crew/state/offload/.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/state.sh"
+usage='usage: crew-offload <opencode|agy|auto> "<question>" [--timeout SECS] [--model M] [--full]'
+TOOL=""; Q=""; TIMEOUT=300; MODEL=""; FULL=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --timeout) TIMEOUT=$2; shift 2 ;;
+    --model) MODEL=$2; shift 2 ;;
+    --full) FULL=1; shift ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) if [ -z "$TOOL" ]; then TOOL=$1; else Q="${Q:+$Q }$1"; fi; shift ;;
+  esac
+done
+[ -n "$TOOL" ] && [ -n "$Q" ] || { echo "$usage" >&2; exit 1; }
+if [ "$TOOL" = auto ]; then
+  for t in opencode agy; do command -v "$t" >/dev/null && { TOOL=$t; break; }; done
+  [ "$TOOL" != auto ] || { echo "crew-offload: neither opencode nor agy is installed" >&2; exit 1; }
+fi
+command -v "$TOOL" >/dev/null || { echo "crew-offload: '$TOOL' not installed" >&2; exit 1; }
+
+if printf '%s' "$Q" | grep -Eq 'sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-|-----BEGIN [A-Z ]*PRIVATE KEY|(password|passwd|secret|token|api[_-]?key)[[:space:]]*[:=][[:space:]]*[^[:space:]]{6,}'; then
+  echo "refused: the question contains what looks like a secret; it would be sent to $TOOL's provider. Remove it and name the file/key instead." >&2
+  exit 1
+fi
+
+ROOT=$(crew_project_root) || ROOT=$PWD
+crew_state_init
+mkdir -p "$CREW_STATE_DIR/offload"
+OUT="$CREW_STATE_DIR/offload/$(date +%Y%m%d-%H%M%S)-$TOOL.md"
+PROMPT="Read-only task: do not edit, create or delete files, and do not run commands that change anything. $Q"
+TO=(); command -v timeout >/dev/null && TO=(timeout "$TIMEOUT")
+START=$(date +%s)
+case "$TOOL" in
+  opencode)
+    (cd "$ROOT" && "${TO[@]}" opencode run --agent plan --format json ${MODEL:+--model "$MODEL"} "$PROMPT") 2>/dev/null \
+      | jq -rs '[.[] | select(.type == "text") | .part.text] | last // empty' >"$OUT"; RC=${PIPESTATUS[0]} ;;
+  agy)
+    (cd "$ROOT" && "${TO[@]}" agy --mode plan --print-timeout "${TIMEOUT}s" ${MODEL:+--model "$MODEL"} -p "$PROMPT") >"$OUT" 2>&1; RC=$? ;;
+  *) echo "crew-offload: unknown target '$TOOL' (opencode, agy, auto)" >&2; exit 1 ;;
+esac
+SECS=$(( $(date +%s) - START ))
+crew_log_event "$(jq -n --arg tool "$TOOL" --argjson rc "$RC" --argjson s "$SECS" '{event:"offload", tool:$tool, rc:$rc, secs:$s}')"
+[ "$RC" -eq 124 ] && { echo "crew-offload: $TOOL timed out after ${TIMEOUT}s (partial answer, if any: $OUT)" >&2; exit 1; }
+[ -s "$OUT" ] || { echo "crew-offload: $TOOL returned nothing (exit $RC). Check its login: run '$TOOL' once interactively." >&2; exit 1; }
+LEN=$(wc -c <"$OUT" | tr -d ' ')
+if [ -n "$FULL" ] || [ "$LEN" -le 4000 ]; then cat "$OUT"
+else head -c 4000 "$OUT"; printf '\n[showing 4000/%s chars; full answer: %s, or rerun with --full]\n' "$LEN" "$OUT"; fi
+echo "[$TOOL, ${SECS}s, read-only]"

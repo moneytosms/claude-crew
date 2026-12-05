@@ -69,4 +69,5 @@ git -C "$ROOT" branch -d "$BRANCH" >/dev/null 2>&1 && echo "deleted merged branc
 crew_backlog_set_status "$ID" "$NEW"
 rm -f "$CREW_WAKE_DIR/$ID.json"
 crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" '{id:$id, slug:$slug, event:$s}')"
+[ -f "$ROOT/.crew/board.html" ] && "$CREW_ROOT/bin/crew-board" --quiet
 echo "$NEW $SLUG ($DELIVERY)"

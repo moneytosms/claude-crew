@@ -7,6 +7,7 @@
 - **Runtime:** bash (3.2-compatible: macOS `/bin/sh`), jq, python3 (guards), git
 - **Test:** `for t in tests/*.sh; do bash "$t" || echo "FAIL $t"; done`
 - **Lint:** `claude plugin validate .` and `bash -n hooks/*.sh bin/* lib/*.sh`
+- **Mod test:** `claude plugin test .` (runs `tests/*.test.tsx`)
 - **Format:** none
 - **Build:** none (plugin is loaded from source)
 - **Dev load:** `claude --plugin-dir .` then `/reload-plugins` after edits
@@ -16,11 +17,11 @@
 | Path | What |
 |---|---|
 | `.claude-plugin/` | `plugin.json` (name `crew`) + `marketplace.json` (name `claude-crew`, source `./`) |
-| `hooks/` | `hooks.json` + hook scripts (guards, statusline, session-start, usage checkpoint, pre-compact, notify, auto-format, crew-stop-check, worker-stop) |
+| `hooks/` | `hooks.json` + hook scripts (guards, statusline, session-start, usage checkpoint, pre-compact, notify, auto-format, crew-stop-check, worker-stop) + `band.tsx` (mod: crew band + toasts; contract in `types/`) |
 | `commands/` | `/crew:*` commands |
 | `agents/` | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet) |
 | `bin/` | `crew-*` CLI, on the Bash tool PATH while the plugin is enabled |
-| `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake, dispatch (model routing) |
+| `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake, dispatch (model routing), `board.py` (board renderer) |
 | `templates/` | what `crew-init` writes into a project; `dispatch.json` default routing |
 | `tests/` | plain bash asserts |
 | `docs/` | user docs + GitHub Pages site |

@@ -61,5 +61,6 @@ while true; do
       *) rm -f "$task_dir/.last_wake" ;;
     esac
   done
+  [ -f "$(dirname "$CREW_STATE_DIR")/board.html" ] && "$CREW_ROOT/bin/crew-board" --quiet
   sleep "$CREW_POLL_INTERVAL"
 done
