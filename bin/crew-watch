@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# crew-watch — poll loop over in-flight backlog entries, classify wake
+# events, write .crew/state/wake-queue/. Never talks to Claude Code directly.
+set -uo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$CREW_ROOT/lib/state.sh"
+source "$CREW_ROOT/lib/wake.sh"
+
+CREW_POLL_INTERVAL="${CREW_POLL_INTERVAL:-30}"
+PIDFILE="$CREW_STATE_DIR/watch.pid"
+
+if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+  echo "crew-watch already running (pid $(cat "$PIDFILE"))" >&2
+  exit 0
+fi
+echo $$ >"$PIDFILE"
+trap 'rm -f "$PIDFILE"' EXIT
+
+echo "crew-watch: polling every ${CREW_POLL_INTERVAL}s (pid $$)" >&2
+
+while true; do
+  crew_backlog_list | jq -c '.[] | select(.status == "in-flight")' | while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    id=$(printf '%s' "$entry" | jq -r .id)
+    backend=$(printf '%s' "$entry" | jq -r .backend)
+    target=$(printf '%s' "$entry" | jq -r .target)
+    wt=$(printf '%s' "$entry" | jq -r .worktree_path)
+    branch=$(printf '%s' "$entry" | jq -r .branch)
+
+    CREW_BACKEND="$backend"
+    source "$CREW_ROOT/lib/backend.sh"
+
+    state=$(crew_backend_agent_state "$target" 2>/dev/null || echo unreadable)
+    capture=$(crew_backend_capture "$target" 200 2>/dev/null || echo "")
+
+    task_dir=$(crew_task_dir "$id")
+    mkdir -p "$task_dir"
+    result=$(crew_wake_classify "$task_dir" "$state" "$capture" "$wt" "$branch")
+    class=${result%% *}
+    reason=${result#* }
+    [ "$class" != "$reason" ] || reason=""
+
+    printf '[%s] %s %s: %s\n' "$(date -u +%FT%TZ)" "$id" "$class" "$reason" >>"$task_dir/log.txt"
+
+    case "$class" in
+      signal|stale) crew_wake_write "$id" "$class" "$reason" ;;
+      check|heartbeat) : ;;
+    esac
+  done
+  sleep "$CREW_POLL_INTERVAL"
+done

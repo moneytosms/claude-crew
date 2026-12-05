@@ -1,6 +1,6 @@
 # Decision Log
 
-Architecture and significant design decisions. DocWriter agent maintains. Never delete entries.
+Architecture and significant design decisions. Never delete entries.
 
 Format:
 ```
@@ -13,4 +13,4 @@ Rejected: <what was dropped and why>
 
 ---
 
-<!-- Entries appended below by Claude or DocWriter agent -->
+<!-- Entries appended below by Claude -->

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# crew-init [path]: set up crew in a project (idempotent). Needs git + jq.
+# Merges templates/settings.json into .claude/settings.json (existing values win),
+# ignores crew runtime state, adds a CLAUDE.md if missing, offers mattpocock-skills.
+set -euo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+die() { echo "crew-init: $*" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || die "jq not found"
+cd "${1:-.}" || die "no such dir: ${1:-.}"
+root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repo"
+cd "$root"
+
+mkdir -p .claude
+[ -f .claude/settings.json ] || echo '{}' >.claude/settings.json
+tmp=$(mktemp)
+jq -s '.[0] * .[1]' "$CREW_ROOT/templates/settings.json" .claude/settings.json >"$tmp" || { rm -f "$tmp"; die ".claude/settings.json is not valid JSON"; }
+mv "$tmp" .claude/settings.json
+echo "ok   .claude/settings.json (statusline, compaction 200k, /ship override)"
+
+touch .gitignore
+for line in .crew/ .claude/state/ .claude/settings.local.json; do
+  grep -qxF "$line" .gitignore || echo "$line" >>.gitignore
+done
+echo "ok   .gitignore"
+
+if [ ! -f CLAUDE.md ]; then
+  cp "$CREW_ROOT/templates/CLAUDE.md" CLAUDE.md
+  echo "ok   CLAUDE.md from template: fill in ## Stack (test/lint/build/format)"
+fi
+
+# Statusline finds the plugin through this pointer; the SessionStart hook refreshes it after updates.
+printf '%s' "$CREW_ROOT" >"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/crew-root"
+
+if claude plugin list 2>/dev/null | grep -q 'mattpocock-skills@'; then
+  echo "ok   mattpocock-skills installed"
+else
+  ans=n
+  if [ -t 0 ]; then read -r -p "Install mattpocock-skills (crew's ticket workflow)? [Y/n] " ans; ans=${ans:-y}; fi
+  case "$ans" in
+    [Yy]*) claude plugin install mattpocock-skills@claude-plugins-official ;;
+    *) echo "todo mattpocock-skills: ask the user, then: claude plugin install mattpocock-skills@claude-plugins-official" ;;
+  esac
+fi
+echo "next: restart Claude Code here, then run /setup-matt-pocock-skills once to pick the tracker (GitHub or local)."

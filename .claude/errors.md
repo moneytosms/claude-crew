@@ -12,4 +12,4 @@ Rule: <what to do differently going forward>
 
 ---
 
-<!-- Entries appended below by Claude or DocWriter agent -->
+<!-- Entries appended below by Claude -->

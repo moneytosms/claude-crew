@@ -1,0 +1,14 @@
+{
+  "name": "claude-crew",
+  "owner": {
+    "name": "moneytosms"
+  },
+  "description": "crew: a solo-dev software factory plugin for Claude Code",
+  "plugins": [
+    {
+      "name": "crew",
+      "source": "./",
+      "description": "Solo-dev software factory for Claude Code"
+    }
+  ]
+}

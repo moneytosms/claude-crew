@@ -1,12 +1,9 @@
-# Claude — machine-specific, never commit
-# Template at .claude/settings.local.json.example
+# Claude: machine-specific, never commit
+# Template at templates/settings.local.json.example
 .claude/settings.local.json
 
 # Personal project preferences (create manually alongside CLAUDE.md)
 CLAUDE.local.md
-
-# Bash audit log (append-only, machine-specific)
-.claude/bash.log
 
 # OS
 .DS_Store
@@ -36,4 +33,4 @@ target/
 
 # crew runtime state
 .claude/state/
-crew/state/
+.crew/

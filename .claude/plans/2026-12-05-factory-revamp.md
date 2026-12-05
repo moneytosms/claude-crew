@@ -1,6 +1,25 @@
 # claude-crew revamp: solo software factory
 
-Status: **Phase 0 done** (2026-12-05). Phases 1-4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+Status: **Phase 0 + Phase 1 done** (2026-12-05, branch `feat/factory-revamp`). Phases 2-4 approved, defaults accepted. Owner decisions recorded under **Decisions**.
+
+## Phase 1: done and verified
+
+| Change | Verified |
+|---|---|
+| Repo is a plugin: `.claude-plugin/plugin.json` (name **`crew`**; `claude-*` plugin names are reserved) + `marketplace.json` (name `claude-crew`, source `./`) | `claude plugin validate .` passes (remaining warnings: no icon, bin/ not allowed on claude.ai, undeclared network hosts) |
+| Layout moved to plugin root: `hooks/` (+ `hooks.json`, `${CLAUDE_PLUGIN_ROOT}` paths), `commands/`, `agents/`, `bin/`, `lib/`, `tests/`, `docs/`; `crew/` gone | validate lists 8 hooks, 7 commands, 3 agents, 7 bins |
+| Commands are namespaced by the plugin: `/crew:ship`, `/crew:commit`, `/crew:checkpoint`, `/crew:spawn`, `/crew:status`, `/crew:send`, `/crew:teardown`. All got frontmatter | no frontmatter warnings |
+| Agents merged early (planned P2) because none had frontmatter, so none ever registered: `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet, DONE/FLAWED + lesson line) | validate lists them |
+| Removed: log-bash, pre-deploy-guard, keep-going + Canary, `/plan`, `/batch`, `/review`, `/verify`, `/pr` (merged into `/crew:ship`), workflows/, output-styles/, .mcp.json, settings.snippet.json, 4 installers, DocWriter refs, bash.log | stale-ref grep clean outside docs pending P4 |
+| `crew-init [path]` replaces installers: merges `templates/settings.json` (existing values win), gitignores `.crew/` + `.claude/state/`, adds CLAUDE.md, offers mattpocock-skills (asks on a TTY, prints a todo otherwise, never installs silently) | ran on this repo |
+| Statusline: plugins cannot ship one, so `crew-init` writes a project `statusLine` that reads `~/.claude/crew-root`, a pointer the SessionStart hook refreshes (plugin cache path changes on update) | |
+| Crew state moved from the plugin dir to `<project>/.crew/state` (main checkout, shared by worktrees) | |
+| Templates: `templates/CLAUDE.md`, `claude-root.md`, `rules-example.md`, `settings.json`, `settings.local.json.example`. Repo CLAUDE.md now describes claude-crew itself | |
+| Installed for the owner: `claude plugin marketplace add ~/Projects/claude-crew` + `claude plugin install crew@claude-crew` (user scope; directory marketplace reads the repo live) | headless haiku run in a scratch repo: `crew-doctor` on PATH from `bin/`, plugin git-guard blocked `rm -rf` with blast radius |
+| Global dedupe in `~/claude-config`: git-guard + privacy-guard entries and scripts removed (crew provides them everywhere), duplicate herdr SessionStart removed, 28 deny entries for uninstalled plugins removed | Todoist deny kept (deliberate) |
+| Interim README (install, parts, requirements, dev). SKILLS.md, ONBOARDING.md, docs/*.md, docs/index.html still stale until P4 | |
+
+Still failing, unchanged from before Phase 0 (fix in P2): `tests/test-state.sh` (flock missing on macOS), `tests/test-worktree-isolation.sh` (`/var` vs `/private/var`).
 
 ## Goal
 
@@ -56,12 +75,12 @@ Delegate skill untouched at `~/.config/skillshare/skills/delegate` (symlinked in
 | Per-session env vars | invisible, easy to forget, hooks need persistent config |
 | **Plugin, marketplace = this repo** | native: hooks, agents, commands, mods all ship in a plugin; one install, `claude plugin update` to upgrade; enable per project |
 
-How it works: this repo is the marketplace and the dev checkout (`claude --plugin-dir .` while hacking on it).
-`crew init` in a project writes only `"enabledPlugins": {"crew@claude-crew": true}` plus per-project state
-(`.crew/`: dispatch overrides, runtime state, board). Tracker choice stays in Matt's `docs/agents/issue-tracker.md`.
-One project at a time is just "the repo you opened"; no env vars. Hooks use `${CLAUDE_PLUGIN_ROOT}`.
-Local-directory marketplaces work (your `sms-mods` uses `"source": "directory"`).
-To verify in Phase 1: whether a plugin can set `statusLine` (else `crew init` writes it) and how plugin `bin/` reaches PATH (else `crew` symlink at install).
+How it works (as built in Phase 1): this repo is the marketplace and the dev checkout. Install once at user scope;
+the plugin's hooks, commands, agents and `bin/` are then active in every project (guards and checkpoints are wanted
+everywhere; crew-specific hooks no-op without `.crew/`). `crew-init` adds the per-project part: statusline,
+compaction, `/ship` override, gitignore, CLAUDE.md. Tracker choice stays in Matt's `docs/agents/issue-tracker.md`.
+One project at a time is just "the repo you opened"; no env vars. Plugin `bin/` is on the Bash tool PATH (verified);
+statusline cannot come from a plugin, hence the `crew-root` pointer.
 
 ### 2. Multiplexer: hc > herdr > tmux (done in Phase 0)
 
@@ -177,8 +196,8 @@ Model aliases (`haiku`, `sonnet`, `opus`) everywhere; `claude-haiku-4-5-20251001
 | Phase | Work | Verify |
 |---|---|---|
 | 0 Fix | done | see table above |
-| 1 Prune + package | removals above; repo becomes plugin (`.claude-plugin/`, `${CLAUDE_PLUGIN_ROOT}` hooks); global dedupe | `claude plugin validate .`; `rg -i 'canary\|keep-going\|log-bash\|pre-deploy'` empty; plugin loads in a scratch project |
-| 2 Core | agents (scout, verifier, reviewer), dispatch.json + escalation, `/crew` + `crew` CLI, hc launch line, `crew land`, turn-end guard, worker Stop hook | tests green on macOS + Linux container; one haiku ticket end-to-end in the Herdr app |
+| 1 Prune + package | done | see Phase 1 table |
+| 2 Core | dispatch.json + escalation, merge spawn/status/send/teardown into `/crew:run|status|send|land`, hc launch line (`claude -w`, routed model), `crew land` refusal, turn-end guard, worker Stop hook, auto-format reads Stack, fix 2 macOS tests | tests green on macOS + Linux container; one haiku ticket end-to-end in the Herdr app |
 | 3 View | `crew board`, statusline crew line, mod band, offload lane (opencode, agy, codex) | board on local + GitHub sample; `crew offload agy` answers a read-only question |
 | 4 Ship | `crew init`, docs, `docs/AUDIT.md`, `docs/ROUTE.md` | fresh machine path: install plugin, `crew init`, `/to-tickets`, `/crew run` lands one ticket |
 
