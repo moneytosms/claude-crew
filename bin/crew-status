@@ -9,12 +9,13 @@ source "$CREW_ROOT/lib/overlap.sh"
 crew_state_init
 ALL=${1:-}
 TAB=$(printf '\t')
+MONEY='def money: (. * 100 | round) as $c | "$\($c / 100 | floor).\($c % 100 | tostring | if length < 2 then "0" + . else . end)";'
 
 echo "== tasks${ALL:+ (all)} =="
 ROWS=$(jq -r --arg all "$ALL" '.[] | select($all != "" or (.status != "landed" and .status != "abandoned"))
   | "\(.status)\t\(.slug)\t\(.model // "?")#\(.attempt // 1)\t\(.backend)\t\(.target)\t\(.branch)\t\(.updated_at)\t\(.id)"' "$CREW_BACKLOG" |
   while IFS="$TAB" read -r st sl mo be ta br up id; do
-    c=$(jq -r 'if .cost == null then "-" else "$\(.cost * 100 | round / 100)" end' "$(crew_task_dir "$id")/live.json" 2>/dev/null || echo -)
+    c=$(jq -r "$MONEY"' if .cost == null then "-" else (.cost | money) end' "$(crew_task_dir "$id")/live.json" 2>/dev/null || echo -)
     [ "$st" = in-flight ] || c=-
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$st" "$sl" "$mo" "$c" "$be" "$ta" "$br" "$up"
   done)
@@ -44,12 +45,12 @@ if [ ! -s "$LOG" ]; then
   echo "(no finished attempts yet)"
 else
   RATE=$(crew_dispatch_get flag_failure_rate 0.3)
-  jq -rs --argjson rate "$RATE" '
+  jq -rs --argjson rate "$RATE" "$MONEY"'
     [.[] | select(.outcome != null)] | group_by([.model, (.label // "")])[]
-    | {m: .[0].model, l: (.[0].label // "-"), n: length, fail: ([.[] | select(.outcome != "DONE")] | length),
+    | {m: .[0].model, l: (.[0].label | if . == null or . == "" then "-" else . end), n: length, fail: ([.[] | select(.outcome != "DONE")] | length),
        tin: (map(.tokens_in // 0) | add), tout: (map(.tokens_out // 0) | add), usd: (map(.cost_usd // 0) | add)}
-    | "\(.m)\t\(.l)\t\(.n) runs\t\(.fail) not done\t\(.tin) in / \(.tout) out tok\t$\(.usd * 100 | round / 100)"
-      + (if .m == "haiku" and .n >= 3 and (.fail / .n) > $rate then "\tFLAG: start label \(.l) on sonnet in .crew/dispatch.json" else "" end)' "$LOG" \
+    | "\(.m)\t\(.l)\t\(.n) runs\t\(.fail) not done\t\(.tin) in / \(.tout) out tok\t\(.usd | money)"
+      + (if .m == "haiku" and .l != "-" and .n >= 3 and (.fail / .n) > $rate then "\tFLAG: start label \(.l) on sonnet in .crew/dispatch.json" else "" end)' "$LOG" \
     | column -t -s "$TAB"
-  jq -rs '"total: $\(map(.cost_usd // 0) | add * 100 | round / 100) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
+  jq -rs "$MONEY"'"total: \(map(.cost_usd // 0) | add | money) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
 fi

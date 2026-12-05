@@ -2,6 +2,8 @@
 
 One way to do each thing. Your main Claude Code session is the **orchestrator**: it slices work into tickets, dispatches workers, answers them, and lands their work. Workers implement. The tracker is the truth; the board is a view of it.
 
+New here? Read [How to use claude-crew](usage.md) first: how the parts fit and the day-to-day loop. This page is the reference.
+
 - [Setup](#setup)
 - [Tickets](#tickets)
 - [Running workers](#running-workers)
@@ -30,7 +32,7 @@ Then in each project, from a Claude Code session (the plugin's `bin/` is on the 
 crew-init            # or: crew-init /path/to/project
 ```
 
-It merges `templates/settings.json` into `.claude/settings.json` (your existing values win), gitignores `.crew/`, `.claude/state/` and `.claude/settings.local.json`, copies a `CLAUDE.md` template if you have none, and offers to install mattpocock-skills (asks on a terminal, prints a todo otherwise; never installs silently). Restart Claude Code in the project, then run `/setup-matt-pocock-skills` once.
+It merges `templates/settings.json` into `.claude/settings.json` (your existing values win), gitignores `.crew/`, `.claude/state/` and `.claude/settings.local.json`, copies a `CLAUDE.md` template if you have none, and offers to install mattpocock-skills (asks on a terminal, otherwise prints the install command to run; never installs silently). Restart Claude Code in the project, then run `/setup-matt-pocock-skills` once.
 
 Fill the `## Stack` section of `CLAUDE.md`: workers and `/crew:ship` run its **Test** / **Lint** / **Build** lines, and the auto-format hook runs its **Format** line after every edit.
 
@@ -81,7 +83,7 @@ Other views:
 
 | View | What |
 |---|---|
-| `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Running cards show the worker's latest screen line and its cost so far; review cards show the PR's CI state; any card whose branch touches the same files as another open branch says so (`overlaps` or `CONFLICTS`). The header totals the API-equivalent spend. Refreshes every 10s; rewritten on every crew change. Three palettes (workshop, terminal, concrete), saved in the browser. |
+| `/crew:board` | `.crew/board.html`: backlog, ready, running, needs you, review, done. Running cards show the worker's latest screen line and its cost so far; review cards show the PR's CI state; any card whose branch touches the same files as another open branch says so (`overlaps` or `CONFLICTS`). The header totals the API-equivalent spend. Refreshes every 10s; rewritten on every crew change. Four palettes (workshop, claude, terminal, concrete; claude is the dark default), saved in the browser. |
 | Band | One line above the prompt in every session of the project, and a toast when a worker finishes, blocks or fails. Shipped as a mod in the plugin; appears after `/reload-plugins` or a restart. |
 | `/crew:status` | Open tasks (model, attempt, live cost), pending events, overlapping branches, outcomes per model and label with tokens and cost, and the total. `crew-status --all` includes closed tasks. |
 | `hc attach <t>` | Jump into one worker's terminal from any shell. |

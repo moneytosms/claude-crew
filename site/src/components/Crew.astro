@@ -1,0 +1,24 @@
+---
+// A crew member: an original 11x8 pixel critter in Claude orange. Mood swaps its eyes:
+// work (looking at the code), done (content), stuck (needs you). Decorative unless given a label.
+interface Props { mood?: "work" | "done" | "stuck"; size?: number; label?: string; id?: string }
+const { mood = "work", size = 22, label, id } = Astro.props;
+const body = ["..XXXXXXX..", ".XXXXXXXXX.", "XXXXXXXXXXX", "XXXXXXXXXXX", "XXXXXXXXXXX", ".XXXXXXXXX.", ".X.X...X.X."];
+const px = body.flatMap((row, y) => [...row].flatMap((c, x) => (c === "X" ? [{ x, y: y + 1 }] : [])));
+---
+
+<svg class="crew" data-mood={mood} data-crew={id} viewBox="0 0 11 8" width={size} height={(size * 8) / 11}
+  shape-rendering="crispEdges" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : "true"}>
+  <g class="crew__body">{px.map((p) => <rect x={p.x} y={p.y} width="1" height="1" />)}</g>
+  <g class="crew__eyes eyes-work"><rect x="4" y="3" width="1" height="2" /><rect x="8" y="3" width="1" height="2" /></g>
+  <g class="crew__eyes eyes-done"><rect x="2" y="4" width="2" height="1" /><rect x="7" y="4" width="2" height="1" /></g>
+  <g class="crew__eyes eyes-stuck"><rect x="3" y="3" width="1" height="1" /><rect x="7" y="3" width="1" height="1" /><rect x="3" y="4" width="1" height="1" /><rect x="7" y="4" width="1" height="1" /><rect x="5" y="0" width="1" height="1" class="crew__q" /></g>
+</svg>
+
+<style is:global>
+  .crew { flex: none; vertical-align: -0.1em; }
+  .crew__body { fill: var(--acc, #d97757); }
+  .crew__eyes { fill: var(--ground, #141413); display: none; }
+  .crew__q { fill: var(--warn, #e8e6dc); }
+  .crew[data-mood="work"] .eyes-work, .crew[data-mood="done"] .eyes-done, .crew[data-mood="stuck"] .eyes-stuck { display: inline; }
+</style>

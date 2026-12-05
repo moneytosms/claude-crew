@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="100%" role="img" aria-labelledby="t d">
+  <title id="t">claude-crew</title>
+  <desc id="d">Tickets in. Workers you can watch. Nothing lands that loses work. A crew space with an orchestrator pane and three worker panes: coupon-codes done on haiku, stripe-webhook running on sonnet, order-emails waiting on a permission prompt.</desc>
+  <rect width="1200" height="360" rx="14" fill="#141413"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="48" y="78" fill="#b0aea5" font-size="15">⛭ claude-crew · Claude Code plugin</text>
+    <text x="48" y="138" fill="#faf9f5" font-size="38" font-weight="700">Tickets in.</text>
+    <text x="48" y="186" fill="#faf9f5" font-size="38" font-weight="700">Workers you can watch.</text>
+    <text x="48" y="234" fill="#d97757" font-size="38" font-weight="700">Nothing lands that</text>
+    <text x="48" y="282" fill="#d97757" font-size="38" font-weight="700">loses work.</text>
+    <g transform="translate(640 44)">
+      <rect width="512" height="272" rx="8" fill="#0f0f0e" stroke="#2f2e2a"/>
+      <text x="14" y="22" fill="#b0aea5" font-size="12">space <tspan fill="#faf9f5">crew-shop</tspan></text>
+      <line x1="0" y1="34" x2="512" y2="34" stroke="#2f2e2a"/>
+      <line x1="270" y1="34" x2="270" y2="238" stroke="#2f2e2a"/>
+      <line x1="270" y1="102" x2="512" y2="102" stroke="#2f2e2a"/>
+      <line x1="270" y1="170" x2="512" y2="170" stroke="#2f2e2a"/>
+      <line x1="0" y1="238" x2="512" y2="238" stroke="#2f2e2a"/>
+      <g font-size="11.5">
+        <text x="14" y="56" fill="#faf9f5" font-weight="700">❯ /crew:run</text>
+        <text x="14" y="76" fill="#faf9f5">started coupon-codes  haiku</text>
+        <text x="14" y="94" fill="#faf9f5">started stripe-webhook haiku</text>
+        <text x="14" y="112" fill="#faf9f5">started order-emails  haiku</text>
+        <text x="14" y="132" fill="#d97757">FAILED stripe-webhook</text>
+        <text x="14" y="152" fill="#faf9f5" font-weight="700">❯ crew-run --escalate …</text>
+        <text x="14" y="172" fill="#788c5d">DONE coupon-codes</text>
+        <text x="14" y="192" fill="#faf9f5" font-weight="700">❯ /crew:land coupon-codes</text>
+        <text x="14" y="212" fill="#788c5d">landed coupon-codes (direct-pr)</text>
+        <text x="284" y="56" fill="#faf9f5">coupon-codes <tspan fill="#6a9bcc">haiku#1</tspan></text>
+        <text x="284" y="84" fill="#788c5d">CREW_DONE</text>
+        <text x="284" y="124" fill="#faf9f5">stripe-webhook <tspan fill="#6a9bcc">sonnet#2</tspan></text>
+        <text x="284" y="152" fill="#b0aea5">pytest … 6 passed</text>
+        <text x="284" y="192" fill="#faf9f5">order-emails <tspan fill="#6a9bcc">haiku#1</tspan></text>
+        <text x="284" y="220" fill="#d97757">Allow Bash(npm run …)?</text>
+        <text x="14" y="260" fill="#b0aea5">⛭ crew · 2 working (haiku, sonnet) · 1 event · crew-board</text>
+      </g>
+    </g>
+  </g>
+</svg>

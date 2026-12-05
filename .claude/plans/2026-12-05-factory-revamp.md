@@ -309,3 +309,14 @@ Sources: Cline Kanban (live card line), Composio Agent Orchestrator (CI on board
 | Overlap/conflict check (`git merge-tree`) | `lib/overlap.sh`, board, `crew-status`, `crew-land` note | same |
 | CI on review cards, land refuses red CI (`--ignore-ci`) | `board.py ci_of`, `crew-land` | same (gh stub) |
 | Per-attempt `budget_usd` stop | `crew-watch` | same (tmux stub) |
+
+## Phase 6: site and usage guide (2026-12-05)
+
+| Item | Where |
+|---|---|
+| Control-room landing (Claude palette from anthropics/skills brand-guidelines, JetBrains Mono, session replay, pixel crew avatars) | `site/src/pages/index.astro`, `site/src/styles/room.css`, `site/src/scripts/room.ts`, `site/src/components/Crew.astro` |
+| Guide rendered from `docs/*.md` + README, search, Claude palette | `site/` rails, `docs/guide.md` is `/guide/` |
+| How-to page (how it works + the loop) | `docs/usage.md` |
+| Board `claude` theme (dark default) | `lib/board.py` |
+| README hero + real board screenshot | `assets/readme/` |
+| Pages deploy | `.github/workflows/pages.yml`; old `docs/index.html` removed |

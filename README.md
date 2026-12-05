@@ -1,6 +1,14 @@
 <h1 align="center">claude-crew</h1>
 
+<p align="center">
+  <img src="assets/readme/hero.svg" alt="claude-crew: tickets in, workers you can watch, nothing lands that loses work. An orchestrator pane dispatches three workers; one is done on haiku, one escalated to sonnet, one waits on a permission prompt." width="100%">
+</p>
+
 <p align="center">A solo-dev software factory for Claude Code. Tickets go in; workers you can watch implement them on the cheapest model that works; nothing lands that could lose work.</p>
+
+**[Site](https://moneytosms.github.io/claude-crew/) · [How to use it](docs/usage.md) · [Guide](docs/guide.md) · [Why it is built this way](docs/ROUTE.md)**
+
+![The crew board for a demo shop project: six columns from backlog to done. Running cards show each worker's last tool call and cost; a permission prompt sits in Needs you; a review card warns that it conflicts with another branch in cart.py.](assets/readme/board.png)
 
 ```
 you ──► tickets (.scratch/ or GitHub) ──► /crew:run ──► one worker per ticket, own worktree, visible in Herdr
@@ -50,7 +58,7 @@ crew-init
 | Shipping | `/crew:ship` gates lint, build and test, commits, opens a PR. `/crew:commit` for a plain commit. |
 | Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
 
-Full manual: [docs/guide.md](docs/guide.md). Hooks: [docs/hooks.md](docs/hooks.md). Why it is built this way: [docs/ROUTE.md](docs/ROUTE.md). What the revamp kept and cut: [docs/AUDIT.md](docs/AUDIT.md).
+Full manual: [docs/guide.md](docs/guide.md) (also on the [site](https://moneytosms.github.io/claude-crew/guide/)). Hooks: [docs/hooks.md](docs/hooks.md). Why it is built this way: [docs/ROUTE.md](docs/ROUTE.md). What the revamp kept and cut: [docs/AUDIT.md](docs/AUDIT.md).
 
 ## Requirements
 
@@ -65,6 +73,7 @@ claude --plugin-dir .                                  # load from source; /relo
 claude plugin validate .
 for t in tests/*.sh; do bash "$t" || echo "FAIL $t"; done
 claude plugin test .                                   # band mod tests
+cd site && npm ci && npm run build && npm run verify  # the site (landing + guide from docs/)
 ```
 
 ## License

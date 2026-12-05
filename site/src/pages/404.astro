@@ -1,0 +1,25 @@
+---
+import "@fontsource-variable/jetbrains-mono/index.css";
+import "../styles/room.css";
+import Landing from "../layouts/Landing.astro";
+import { withBase } from "../lib/source";
+---
+
+<Landing title="Not found: claude-crew" description="This page does not exist.">
+  <nav class="tabs" aria-label="Site">
+    <a class="tabs__brand" href={withBase("")}><span aria-hidden="true">⛭</span> claude-crew</a>
+    <a class="tab" href={withBase("")}>overview</a>
+    <a class="tab" href={withBase("guide/")}>guide</a>
+  </nav>
+  <section class="chapter lost">
+    <h1>No worker on this page.</h1>
+    <pre class="refusals"><span class="ln"><span class="bad">refused:</span> no task for this path; nothing was removed</span></pre>
+    <p class="cta"><a class="btn" href={withBase("")}>back to overview</a> <a class="btn btn--ghost" href={withBase("guide/")}>open the guide</a></p>
+  </section>
+</Landing>
+
+<style>
+  .lost { border-top: 0; min-height: 70vh; }
+  .lost h1 { margin-bottom: 24px; }
+  .lost .refusals { margin-bottom: 28px; }
+</style>

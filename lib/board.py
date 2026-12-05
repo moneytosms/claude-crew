@@ -193,6 +193,7 @@ print(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-
 <style>
 :root,[data-theme=workshop]{{--bg:#F4F1EA;--panel:#FFFDF8;--ink:#1F1D1A;--mute:#8A847A;--line:#E2DCCF;--acc:#E4572E;--ok:#2E7D5B;--run:#1F6F8B}}
 [data-theme=terminal]{{--bg:#111412;--panel:#1A1F1C;--ink:#D8E0DA;--mute:#7C8A80;--line:#2A322D;--acc:#FF6B5A;--ok:#5BD08A;--run:#4FB3C8}}
+[data-theme=claude]{{--bg:#141413;--panel:#1C1C1A;--ink:#FAF9F5;--mute:#B0AEA5;--line:#2F2E2A;--acc:#D97757;--ok:#788C5D;--run:#6A9BCC}}
 [data-theme=concrete]{{--bg:#E6E7E3;--panel:#F5F5F2;--ink:#22262A;--mute:#6E747A;--line:#CDD0CA;--acc:#D1495B;--ok:#0F8B8D;--run:#3D5A80}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}}
 header{{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:baseline;padding:18px 24px;border-bottom:1px solid var(--line)}}
@@ -207,10 +208,10 @@ ul{{list-style:none;margin:0;padding:0;display:grid;gap:8px}}.card{{background:v
 .empty{{color:var(--mute);font-size:12px}}footer{{padding:0 24px 18px;color:var(--mute);font-size:12px}}
 </style></head><body>
 <header><h1><b>⛭</b> crew · {E(os.path.basename(root))}</h1><span class="roster">{E(roster)}</span><span class="dim">{E(stats)}</span>
-<span class="themes"><button data-t="workshop">workshop</button> <button data-t="terminal">terminal</button> <button data-t="concrete">concrete</button></span></header>
+<span class="themes"><button data-t="workshop">workshop</button> <button data-t="claude">claude</button> <button data-t="terminal">terminal</button> <button data-t="concrete">concrete</button></span></header>
 <main>{body}</main>
 <footer>{E(src)} · updated {time.strftime("%H:%M:%S")} · refreshes every 10s · the orchestrator is the only writer</footer>
 <script>
-const d=document.documentElement,k="crew-theme",s=localStorage.getItem(k)||(matchMedia("(prefers-color-scheme: dark)").matches?"terminal":"workshop");
+const d=document.documentElement,k="crew-theme",s=localStorage.getItem(k)||(matchMedia("(prefers-color-scheme: dark)").matches?"claude":"workshop");
 d.dataset.theme=s;document.querySelectorAll(".themes button").forEach(b=>b.onclick=()=>{{d.dataset.theme=b.dataset.t;localStorage.setItem(k,b.dataset.t)}});
 </script></body></html>""")

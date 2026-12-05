@@ -10,6 +10,7 @@
 - **Mod test:** `claude plugin test .` (runs `tests/*.test.tsx`)
 - **Format:** none
 - **Build:** none (plugin is loaded from source)
+- **Site:** `cd site && npm ci && npx astro check && npm run build && npm run verify` (preview + `npm test` for the smoke run)
 - **Dev load:** `claude --plugin-dir .` then `/reload-plugins` after edits
 
 ## Layout
@@ -24,7 +25,9 @@
 | `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake, dispatch (model routing), `board.py` (board renderer) |
 | `templates/` | what `crew-init` writes into a project; `dispatch.json` default routing |
 | `tests/` | plain bash asserts |
-| `docs/` | user docs + GitHub Pages site |
+| `docs/` | user docs (`guide.md` manual, `usage.md` how-to); rendered into the site's guide |
+| `site/` | Astro site: control-room landing + guide from `docs/`, deployed to GitHub Pages by `.github/workflows/pages.yml` |
+| `assets/readme/` | README hero SVG and board screenshot |
 | `.claude/` | dev-only: plans, rules, decisions, errors, this repo's own settings |
 
 ## Rules
