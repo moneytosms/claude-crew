@@ -13,7 +13,7 @@ usage='usage: crew-ask <slug|all> "<question>" [--model M] [--context]'
 WHO=""; Q=""; MODEL=${CREW_ASK_MODEL:-haiku}; SHOW=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --model) MODEL=$2; shift 2 ;;
+    --model) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 1; }; MODEL=$2; shift 2 ;;
     --context) SHOW=1; shift ;;
     -h|--help) echo "$usage"; exit 0 ;;
     *) if [ -z "$WHO" ]; then WHO=$1; else Q="${Q:+$Q }$1"; fi; shift ;;
@@ -37,11 +37,11 @@ status() {
     head -n 80 "$task_dir/brief.md"
     [ "$(wc -l <"$task_dir/brief.md")" -le 80 ] || echo "(brief cut at 80 lines)"
   fi
-  if [ -f "$wt/.crew-todo.md" ]; then echo; echo "### todo"; head -n 30 "$wt/.crew-todo.md"; fi
+  if [ -f "$wt/.crew-todo.md" ]; then echo; echo "### todo"; awk 'NR<=30; END{if (NR>30) print "(showing 30/" NR " lines)"}' "$wt/.crew-todo.md"; fi
   if [ -d "$wt" ]; then
     start=$(cat "$task_dir/.last_commit" 2>/dev/null)
     if [ -n "$start" ]; then
-      echo; echo "### commits"; git -C "$wt" log --oneline "$start..HEAD" 2>/dev/null | head -n 15
+      echo; echo "### commits"; git -C "$wt" log --oneline "$start..HEAD" 2>/dev/null | awk 'NR<=15; END{if (NR>15) print "(showing 15/" NR " commits)"}'
       echo "### changed files (committed)"; git -C "$wt" diff --stat "$start..HEAD" 2>/dev/null | tail -n 20
       if [ "$depth" = full ]; then
         diff=$(git -C "$wt" diff "$start..HEAD" -- . ':!.crew-todo.md' 2>/dev/null)
@@ -49,7 +49,7 @@ status() {
         [ "$(printf '%s\n' "$diff" | wc -l)" -le 200 ] || echo "(diff cut at 200 lines; git -C $wt diff $start..HEAD for the rest)"
       fi
     fi
-    echo "### uncommitted"; git -C "$wt" status --short 2>/dev/null | head -n 20
+    echo "### uncommitted"; git -C "$wt" status --short 2>/dev/null | awk 'NR<=20; END{if (NR>20) print "(showing 20/" NR " files)"}'
   fi
   echo; echo "### recent events"
   jq -rs --arg id "$id" --argjson n "$((n / 2))" '[.[] | select(.id == $id)][-$n:][]

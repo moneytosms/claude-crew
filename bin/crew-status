@@ -19,7 +19,7 @@ ROWS=$(jq -r --arg all "$ALL" '.[] | select($all != "" or (.status != "landed" a
     if [ "$st" = in-flight ]; then
       IFS="$TAB" read -r c td now < <(jq -r "$MONEY"' [(if .cost == null then "-" else (.cost | money) end), (if (.todo // "") == "" then "-" else .todo end), ((.now // "") | if . == "" then "-" else .[0:50] end)] | join("\t")' "$(crew_task_dir "$id")/live.json" 2>/dev/null || echo -)
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$st" "$sl" "$mo" "$c" "$td" "$now" "$be" "$ta" "$br" "$up"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$st" "$sl" "$mo" "${c:--}" "${td:--}" "${now:--}" "$be" "$ta" "$br" "$up"
   done)
 if [ -z "$ROWS" ]; then echo "(none open; crew-status --all shows closed ones)"; else printf 'STATUS\tSLUG\tMODEL#TRY\tLIVE$\tTODO\tNOW\tBACKEND\tTARGET\tBRANCH\tUPDATED\n%s\n' "$ROWS" | column -t -s "$TAB"; fi
 

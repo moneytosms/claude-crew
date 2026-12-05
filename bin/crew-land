@@ -36,7 +36,7 @@ if [ -d "$WT" ]; then
   crew_assert_isolated_worktree "$WT" || exit 1
   if [ -z "$ABANDON" ] && crew_worktree_dirty "$WT"; then
     refuse "'$WT' has uncommitted changes:
-$(git -C "$WT" status --short | head -n 10)
+$(git -C "$WT" status --short | awk 'NR<=10; END{if (NR>10) print "(showing 10/" NR " files; git status in the worktree lists all)"}')
 Ask the worker to commit (crew-send $SLUG ...), or --abandon to discard them."
   fi
 fi
@@ -85,7 +85,8 @@ git -C "$ROOT" branch -d "$BRANCH" >/dev/null 2>&1 && echo "deleted merged branc
 
 crew_backlog_set_status "$ID" "$NEW"
 rm -f "$CREW_WAKE_DIR/$ID.json"
-COST=$(jq -rs --arg id "$ID" '[.[] | select(.id == $id) | .cost_usd // 0] | add // 0' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
+# cost_usd is the session's running total at each outcome: take the last per attempt, not the sum
+COST=$(jq -rs --arg id "$ID" '[.[] | select(.id == $id and .cost_usd != null)] | group_by(.attempt) | map(.[-1].cost_usd) | add // 0' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
 crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" --arg ref "$REF" --argjson a "$(jq -r '.attempt // 1' <<<"$ENTRY")" \
   --argjson c "${COST:-0}" '{id:$id, slug:$slug, event:$s, ref:$ref, attempts:$a, cost_usd_total:$c}')"
 [ -f "$ROOT/.crew/board.html" ] && "$CREW_ROOT/bin/crew-board" --quiet

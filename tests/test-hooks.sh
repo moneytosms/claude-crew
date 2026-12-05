@@ -45,6 +45,11 @@ grep -q '^- demo (idle)' <<<"$R" && grep -q '2 event' <<<"$R" || fail "batch: $R
 [ "$(jq -s '[.[] | select(.event == "wake")] | length' "$CREW_STATE_DIR/log.jsonl")" -ge 3 ] || fail "wake events not logged"
 crew_backlog_set_status 2-api landed
 echo "ok: stop-check batches all events, most urgent first, and wakes are logged"
+echo 'not json' >"$CREW_STATE_DIR/wake-queue/9-bad.json"
+OUT=$(echo '{}' | CLAUDE_PROJECT_DIR=$PROJ bash "$CREW_ROOT/hooks/crew-stop-check.sh" 2>/dev/null)
+grep -q 'could not read' <<<"$OUT" && [ -f "$CREW_STATE_DIR/wake-queue/9-bad.json" ] || fail "bad event: $OUT"
+rm -f "$CREW_STATE_DIR/wake-queue/9-bad.json"
+echo "ok: unreadable event reported, not dropped"
 
 # usage.py: last action + recent from a transcript with tool calls
 cat >"$TMP/tools.jsonl" <<'J'

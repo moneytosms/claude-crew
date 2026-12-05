@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-overlap.sh: overlapping branches, live cards with cost, CI refusal in crew-land, usage.py pricing.
 set -euo pipefail
+export CREW_NO_NOTIFY=1
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }

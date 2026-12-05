@@ -34,3 +34,6 @@ target/
 # crew runtime state
 .claude/state/
 .crew/
+
+# Python
+__pycache__/

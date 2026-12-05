@@ -25,8 +25,9 @@ if [ ${#EVENTS[@]} -gt 0 ]; then
       else "crew-run --escalate \(.slug) \"<what went wrong>\"" end;
     map(. + {slug: (.task_id | sub("^[0-9]+-"; "")), r: ({signal: 0, stale: 1}[.class] // 2)}) | sort_by(.r)
     | "crew: \(length) event(s)\n" + (map("- \(.slug) (\(.class)): \(.reason). Next: \(next)") | join("\n"))' "${EVENTS[@]}")
-  rm -f "${EVENTS[@]}"
-  jq -n --arg r "$MSG" '{decision:"block", reason:$r}'
+  # consume events only once surfaced; an unreadable event file is reported, not silently dropped
+  [ -n "$MSG" ] || { jq -n --arg d "$STATE/wake-queue" '{decision:"block", reason:"crew: could not read the pending events in \($d). Look at the files there (one JSON object each), fix or delete the bad one."}'; exit 0; }
+  jq -n --arg r "$MSG" '{decision:"block", reason:$r}' && rm -f "${EVENTS[@]}"
   exit 0
 fi
 
