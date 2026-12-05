@@ -35,17 +35,18 @@ crew_state_init
 mkdir -p "$CREW_STATE_DIR/offload"
 OUT="$CREW_STATE_DIR/offload/$(date +%Y%m%d-%H%M%S)-$TOOL.md"
 PROMPT="Read-only task: do not edit, create or delete files, and do not run commands that change anything. $Q"
-TO=(); command -v timeout >/dev/null && TO=(timeout "$TIMEOUT")
+# stdin is /dev/null for every target: codex exec waits on a non-tty stdin
+TO=(); command -v timeout >/dev/null && TO=(timeout -k 5 "$TIMEOUT")
 START=$(date +%s)
 case "$TOOL" in
   opencode)
-    (cd "$ROOT" && "${TO[@]}" opencode run --agent plan --format json ${MODEL:+--model "$MODEL"} "$PROMPT") 2>/dev/null \
+    (cd "$ROOT" && "${TO[@]}" opencode run --agent plan --format json ${MODEL:+--model "$MODEL"} "$PROMPT" </dev/null) 2>/dev/null \
       | jq -rs '[.[] | select(.type == "text") | .part.text] | last // empty' >"$OUT"; RC=${PIPESTATUS[0]} ;;
   agy)
-    (cd "$ROOT" && "${TO[@]}" agy --mode plan --print-timeout "${TIMEOUT}s" ${MODEL:+--model "$MODEL"} -p "$PROMPT") >"$OUT" 2>&1; RC=$? ;;
+    (cd "$ROOT" && "${TO[@]}" agy --mode plan --print-timeout "${TIMEOUT}s" ${MODEL:+--model "$MODEL"} -p "$PROMPT" </dev/null) >"$OUT" 2>&1; RC=$? ;;
   codex)
     # --sandbox read-only is enforced by codex itself; -o writes only the final message
-    "${TO[@]}" codex exec --sandbox read-only --ephemeral --skip-git-repo-check -C "$ROOT" ${MODEL:+-m "$MODEL"} -o "$OUT" "$PROMPT" >/dev/null 2>"$OUT.err"; RC=$?
+    "${TO[@]}" codex exec --sandbox read-only --ephemeral --skip-git-repo-check -C "$ROOT" ${MODEL:+-m "$MODEL"} -o "$OUT" "$PROMPT" </dev/null >/dev/null 2>"$OUT.err"; RC=$?
     [ -s "$OUT" ] || cat "$OUT.err" >"$OUT"; rm -f "$OUT.err" ;;
   *) echo "crew-offload: unknown target '$TOOL' (opencode, agy, codex, auto)" >&2; exit 1 ;;
 esac
@@ -54,6 +55,6 @@ crew_log_event "$(jq -n --arg tool "$TOOL" --argjson rc "$RC" --argjson s "$SECS
 [ "$RC" -eq 124 ] && { echo "crew-offload: $TOOL timed out after ${TIMEOUT}s (partial answer, if any: $OUT)" >&2; exit 1; }
 [ -s "$OUT" ] || { echo "crew-offload: $TOOL returned nothing (exit $RC). Check its login: run '$TOOL' once interactively." >&2; exit 1; }
 LEN=$(wc -c <"$OUT" | tr -d ' ')
-if [ -n "$FULL" ] || [ "$LEN" -le 4000 ]; then cat "$OUT"
+if [ -n "$FULL" ] || [ "$LEN" -le 4000 ]; then cat "$OUT"; [ -z "$(tail -c 1 "$OUT")" ] || echo
 else head -c 4000 "$OUT"; printf '\n[showing 4000/%s chars; full answer: %s, or rerun with --full]\n' "$LEN" "$OUT"; fi
 echo "[$TOOL, ${SECS}s, read-only]"

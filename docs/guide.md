@@ -156,7 +156,7 @@ crew-offload <opencode|agy|codex|auto> "<question>" [--timeout 300] [--model M] 
 | agy (Antigravity) | `agy --mode plan --print-timeout <t> -p` | agy's plan mode |
 | codex | `codex exec --sandbox read-only --ephemeral -o <file>` | codex's sandbox |
 
-`auto` picks the first installed. A question that looks like it holds a secret is refused, since it leaves the machine. Answers over 4000 characters are cut with a note; the full answer is in `.crew/state/offload/`. Treat answers as leads and check what they cite.
+`auto` picks the first installed (opencode, agy, codex). All three were run live against this repo. A question that looks like it holds a secret is refused, since it leaves the machine. Answers over 4000 characters are cut with a note; the full answer is in `.crew/state/offload/`. Treat answers as leads and check what they cite.
 
 ## Checkpoints and usage
 

@@ -23,7 +23,9 @@ Closing pass (after Phase 4):
 | Site font | Plus Jakarta Sans (flagged as overused by the design check) replaced with JetBrains Mono, at the owner's request; hero terminal lines are static HTML (were JS-only) |
 | Native Windows hc | `--cwd` goes through `cygpath -w`; workers and the watcher run as argv (`bash crew-watch`), so no Git Bash shell branch is needed. Not run on Windows |
 
-Still open, blocked here: Linux/WSL run (no docker, podman, lima, colima or multipass on this Mac); Windows run (no Windows machine); codex with the real CLI (not installed, needs an OpenAI login). All three use code paths already covered by tests or stubs.
+| codex, real (codex-cli 0.174.0) | flags confirmed in `codex exec --help`; live answer in 10-12s; the read-only sandbox itself rejected `touch` / append (`exec_command failed ... Rejected`), nothing written. Bug found: `codex exec` waits on a non-tty stdin ("Reading additional input from stdin..."), so offload hung until timeout; every target now gets `</dev/null`, timeout hard-kills after 5s (`-k 5`), and the stub test fails if stdin is left open. Answer footer now on its own line |
+
+Still open, blocked here: Linux/WSL run (no docker, podman, lima, colima or multipass on this Mac); Windows run (no Windows machine). Both use code paths already covered by tests.
 
 ## Phase 3: done and verified
 
