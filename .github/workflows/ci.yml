@@ -24,7 +24,8 @@ jobs:
           git config --global user.name ci
           git config --global init.defaultBranch main
       - name: Syntax (bash -n)
-        run: for f in hooks/*.sh bin/* lib/*.sh tests/*.sh; do /bin/bash -n "$f" || { echo "syntax: $f"; exit 1; }; done
+        run: |
+          for f in hooks/*.sh bin/* lib/*.sh tests/*.sh; do /bin/bash -n "$f" || { echo "syntax error in $f"; exit 1; }; done
       - name: Shellcheck (errors only)
         if: runner.os == 'Linux'
         run: shellcheck -S error -s bash hooks/*.sh bin/* lib/*.sh
