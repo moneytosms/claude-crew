@@ -73,4 +73,6 @@ fi
 if [ -f "$LESSONS" ]; then
   K=$(grep -c '| check: ' "$LESSONS")
   [ "$K" = 0 ] || echo "lessons proposing a check: $K. next: grep '| check: ' .crew/lessons.md, ticket each as a lint rule or test"
+  N=$(wc -l <"$LESSONS" | tr -d ' ')
+  [ "$N" -le 40 ] || echo "lessons.md: $N lines; briefs carry only the last 20. next: turn repeats into checks (lines with \"| check:\"), delete the rest of the stale ones."
 fi
