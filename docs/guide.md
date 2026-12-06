@@ -162,6 +162,10 @@ What happens per ticket:
 
 Models: haiku by default, `size l` to sonnet, `spec` and `architecture` labels to opus (see [routing](#routing-and-escalation)).
 
+Limits: a new task is refused while `max_parallel` (2) workers are in flight or blocked, or once the 5h window is past `pause_at_5h` (85%) or the weekly one past `pause_at_7d` (95%). `--force` overrides; `--escalate` is never refused. See [one Pro plan](#run-on-one-pro-plan).
+
+Done means: the brief tells the worker to run `crew-check` until it prints `CHECKS: PASS`, and to add a test that fails without its change.
+
 Delivery: `direct-pr` (default) means the worker pushes and opens a PR; `local-only` means it only commits, and you merge it when landing.
 
 Workers run in `auto` permission mode: Claude Code's classifier approves routine commands such as running tests, and crew's guards still block destructive ones.
@@ -209,9 +213,17 @@ Let the turn end. Your session is woken by the next event; it does not need to p
 /crew:land <slug>
 ```
 
-`crew:reviewer` (sonnet) reads the diff against the ticket.
+First `crew-check` runs in the worktree, for zero tokens:
 
-- **FLAWED:** the unmet criteria go back to the worker and a lesson goes to `.crew/lessons.md`, which later briefs include. A second FLAWED escalates the worker to the next model.
+| Line | Means |
+|---|---|
+| `CHECKS` | Lint, Build, Test from `## Stack`: PASS, FAIL or SKIPPED each. FAIL goes straight back to the worker; no review is spent on a red branch |
+| `GUARD` | the changed non-test files are put back to the base for a moment and Test runs with the new tests. `PASS`: the tests fail without the change, so they guard it. `WEAK`: they pass anyway. `NONE`: no test changed |
+| `RISK` | `high` for more than 300 changed lines, dependency manifests, CI files, `CLAUDE.md` / `AGENTS.md` / `.claude/`, deleted tests or added skip markers; otherwise `low` |
+
+Then `crew:reviewer` reads the diff against the ticket, with that output (it does not rerun tests). Low risk is reviewed on haiku, high risk on sonnet.
+
+- **FLAWED:** `crew-land --flawed <slug> "<lesson>" "<check>"` logs the verdict and appends the lesson to `.crew/lessons.md`, which later briefs include, with the lint rule or test the reviewer thinks would catch it. The unmet criteria go back to the worker; a second FLAWED on the same attempt escalates it to the next model.
 - **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). Then the worktree and terminal are removed and the ticket is closed in the tracker.
 
 `crew-land` refuses whenever work could be lost, and removes nothing when it refuses:
@@ -219,6 +231,7 @@ Let the turn end. Your session is woken by the next event; it does not need to p
 | Case | Refused when |
 |---|---|
 | any | the worktree has uncommitted changes (ask the worker to commit) |
+| any | `crew-check` fails (`--ignore-checks` to override) |
 | `direct-pr` | `git push` fails, or no PR exists and `gh pr create --fill` fails, or the PR's checks are failing (`--ignore-ci` to override) |
 | `local-only` | `--merge` not given, or the fast-forward merge fails |
 
@@ -241,10 +254,10 @@ When the board's running, needs-you and review columns are empty:
    git push
    ```
 3. **Your own changes.** Anything you edited in your main session (docs, config, the setup commit) goes out with:
-   - `/crew:ship`: runs lint, build and test from `## Stack`, commits, pushes and opens a PR. Refuses on `main`, so branch first.
+   - `/crew:ship`: runs `crew-check` (lint, build, test, guard, risk), commits, pushes and opens a PR. Refuses on `main`, so branch first.
    - `/crew:commit`: stages, commits and pushes without the gate.
 4. **Check nothing is left.** `crew-status` should show no open tasks and no pending events. `crew-status --all` shows the closed ones with their cost; its `total` line is what the project cost in API-equivalent terms.
-5. **Tidy up.** Prune `.crew/lessons.md` to the lessons that still apply (briefs carry its last 20 lines). Close or re-slice tickets that kept coming back `BLOCKED`.
+5. **Tidy up.** Turn each `| check:` lesson into the lint rule or test it names (`crew-status` counts them), then prune `.crew/lessons.md` to the lessons that still apply (briefs carry its last 20 lines). Close or re-slice tickets that kept coming back `BLOCKED`.
 6. **Taking a break mid-project?** Run `/crew:checkpoint`. It writes `.claude/checkpoint.md`, and your next session opens with it.
 
 `.crew/` is gitignored, so nothing crew wrote while running ends up in your repo.
@@ -257,6 +270,17 @@ When the board's running, needs-you and review columns are empty:
 - Ask other models read-only questions with `/crew:offload` (opencode, agy, codex) instead of spending your own context.
 - Once a week, read the `total` line of `crew-status`: the API-equivalent cost per model tells you where the money goes, even on a plan.
 - Before a long break or when usage nears its limit, `/crew:checkpoint`. Crew forces one at 85% of the 5-hour or 95% of the weekly window.
+
+## Run on one Pro plan
+
+A Pro plan's 5-hour and weekly limits are shared by everything on the account: claude.ai, your session, every worker and every subagent ([costs](https://code.claude.com/docs/en/costs)). Crew's defaults fit that:
+
+- **Two workers at a time** (`max_parallel` in `.crew/dispatch.json`). More workers do not finish more on one plan; they hit the limit together.
+- **Pause before the wall.** New dispatches stop at 85% of the 5h window and 95% of the weekly one; your session is made to `/crew:checkpoint` at the same points. Escalations and landing still work.
+- **Haiku first.** Workers, `crew:verifier`, `crew-ask` and low-risk reviews run on haiku; sonnet takes `size l` and high-risk reviews.
+- **Opus only for `spec` and `architecture` labels.** If your plan has no Opus, or you would rather keep its share, set those two rules to `sonnet` in `.crew/dispatch.json`.
+- **Gates cost nothing.** `crew-check` is shell: a worker that loops on it until green spends no review tokens, and a red branch never reaches the reviewer.
+- **Your own session:** `/clear` between unrelated tasks, and leave exploration to `crew:scout` (haiku).
 
 ## Routing and escalation
 
@@ -354,7 +378,7 @@ All in the project, never in the plugin, except the one pointer file.
 | `.crew/state/wake-queue/` | pending events |
 | `.crew/worktrees/<slug>/` | worker worktrees (`.crew-task` marks them) |
 | `.crew/board.html` | the board |
-| `.crew/notes.md`, `.crew/lessons.md` | shared exploration notes, reviewer lessons |
+| `.crew/notes.md`, `.crew/lessons.md` | shared exploration notes, reviewer lessons (`\| check: ...` marks one that should become a lint rule or test) |
 | `.crew/dispatch.json` | optional routing override |
 | `.claude/state/usage.json`, `.claude/checkpoint.md` | usage numbers, checkpoint |
 

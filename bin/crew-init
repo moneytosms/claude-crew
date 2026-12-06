@@ -42,4 +42,7 @@ else
     *) echo "todo mattpocock-skills: ask the user, then: claude plugin install mattpocock-skills@claude-plugins-official" ;;
   esac
 fi
+# Lint rules steer agents better than prose (docs/sources.md); suggest, never install.
+[ -f package.json ] && echo "tip  JS/TS: a strict lint preset catches agent slop before review, e.g. @cloudflare/oxlint-config or dmmulroy/anti-slop (oxlint); put it in ## Stack Lint"
+{ [ -f pyproject.toml ] || [ -f requirements.txt ]; } && echo "tip  Python: ruff with a wide rule set (ruff check --select ALL, then trim) catches agent slop before review; put it in ## Stack Lint"
 echo "next: restart Claude Code here, then run /setup-matt-pocock-skills once to pick the tracker (GitHub or local)."

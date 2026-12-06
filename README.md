@@ -97,15 +97,16 @@ Open `/crew:board` to watch. Everything from first init to pushing the finished 
 | Part | What |
 |---|---|
 | Workers | Each ticket gets an interactive `claude` in its own worktree (`.crew/worktrees/<slug>`), in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. |
-| Routing | `dispatch.json`: haiku by default, `size l` to sonnet, `label spec` to opus. A per-attempt `budget_usd` stops runaway workers. `crew-run --escalate` moves a failed ticket one rung up in the same worktree, with the failure in its brief. `crew-status` flags labels haiku keeps failing. |
+| Routing | `dispatch.json`: haiku by default, `size l` to sonnet, `label spec` to opus. A per-attempt `budget_usd` stops runaway workers; at most two run at once, and none start past 85% of the 5h usage window, so one Pro plan is enough. `crew-run --escalate` moves a failed ticket one rung up in the same worktree, with the failure in its brief. `crew-status` flags labels haiku keeps failing. |
 | Events | A worker's Stop hook reports `DONE` / `BLOCKED` / `FAILED` with token totals. A zero-token watcher catches permission prompts, crashes and stalls. Your next turn starts with the most urgent one. |
-| Landing | `crew-land` refuses a dirty worktree, a failed push, a missing PR, red CI or a failed merge, and warns when another open branch touches the same files. The reviewer (sonnet) judges the diff against the ticket; failures become lessons in later briefs. |
+| Gates | `crew-check`, zero tokens: lint, build and test from `CLAUDE.md`; whether the new tests fail without the change; and a risk rating (size, dependencies, CI, agent instructions, deleted or skipped tests). Workers, `/crew:ship` and landing all run it. |
+| Landing | `crew-land` refuses failing checks, a dirty worktree, a failed push, a missing PR, red CI or a failed merge, and warns when another open branch touches the same files. The reviewer judges the diff against the ticket (haiku for low risk, sonnet for high); failures become lessons in later briefs, each with the check that would catch it. `crew-status` shows first-pass review rate per model. |
 | View | `/crew:board`: local page of tickets joined with workers, six columns; each running card shows the worker's last action, todo progress and cost, and opens a page per worker. A band above the prompt: `⛭ crew · 2 working (haiku) · 1 need you`, one line per running worker, a toast and a desktop alert when one finishes or needs you. |
 | Ask | `/crew:ask <slug\|all> "<question>"`: a side question about a worker, answered by haiku from its status for about a cent, without interrupting it. |
 | Offload | `/crew:offload`: read-only questions to opencode, agy (Antigravity) or codex, with timeout, secret refusal and a truncation hint. |
 | Guards | `git-guard` (force-push, `reset --hard`, `clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons; no deny lists. |
 | Checkpoints | Compaction at 200k keeps files, commands, open questions and next step. At 85% of the 5h or 95% of the 7d usage window you are made to `/crew:checkpoint` first. |
-| Shipping | `/crew:ship` gates lint, build and test, commits, opens a PR. `/crew:commit` for a plain commit. |
+| Shipping | `/crew:ship` gates with `crew-check`, commits, opens a PR. `/crew:commit` for a plain commit. |
 | Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
 
 ## Platforms

@@ -28,8 +28,9 @@
 - **Minor** (typo, wrong flag): note inline, continue.
 - **Major** (wrong architecture, repeated mistake):
   1. Append to `.claude/errors.md`
-  2. If pattern → create `.claude/skills/<name>/SKILL.md`
-  3. If approach changes → append to **Learned rules** below
+  2. Seen twice → make it a check first: a lint rule, a test, or a hook that blocks it. A check runs every time; prose is read when it is remembered.
+  3. Not checkable but a repeatable procedure → create `.claude/skills/<name>/SKILL.md`
+  4. Neither → append to **Learned rules** below
 
 ## Crew
 
