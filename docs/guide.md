@@ -14,8 +14,9 @@ The short version: you shape the work, crew runs it, you land it. Your main Clau
 8. [Answer events](#answer-events)
 9. [Land finished work](#land-finished-work)
 10. [Close out and push the project](#close-out-and-push-the-project)
-11. [Keep it cheap](#keep-it-cheap)
-12. Reference: [routing](#routing-and-escalation) · [offload](#offload) · [checkpoints](#checkpoints-and-usage) · [guards](#guards) · [configuration](#configuration) · [files](#files-crew-writes) · [platforms](#platforms) · [troubleshooting](#troubleshooting)
+11. [A real run, start to finish](#a-real-run-start-to-finish)
+12. [Keep it cheap](#keep-it-cheap)
+13. Reference: [routing](#routing-and-escalation) · [offload](#offload) · [checkpoints](#checkpoints-and-usage) · [guards](#guards) · [configuration](#configuration) · [files](#files-crew-writes) · [platforms](#platforms) · [troubleshooting](#troubleshooting)
 
 ## How it works
 
@@ -282,6 +283,65 @@ When the board's running, needs-you and review columns are empty:
 
 `.crew/` is gitignored, so nothing crew wrote while running ends up in your repo.
 
+## A real run, start to finish
+
+This is a recorded run on a throwaway project (`crew-trial`, a bash text tool called `textkit`), not a mock-up. Every line below is what crew printed. It used the current plugin: the ticket bar, the test-first brief, `crew-check`, the haiku reviewer and the lessons loop.
+
+**1. Set up.** `! crew-init`, then fill the three `## Stack` lines (`Test`, `Lint`, `Build`) in `CLAUDE.md`. `crew-check` reads them.
+
+**2. Write tickets.** Three files in `.scratch/textkit/issues/`: `01-slug`, `02-count`, and a deliberately vague `03-vague` ("make textkit better"). The first two follow `templates/ticket.md`: Behavior, Files, Tests first, Checks, Context.
+
+**3. The bar refuses the vague one**, before any token is spent:
+
+```text
+crew-run: ticket .scratch/textkit/issues/03-vague.md lacks: Files, Tests first. Add them (template: .../templates/ticket.md), or --force
+```
+
+**4. Dispatch the two real ones.** Both start on haiku, each in its own worktree and tmux window:
+
+```text
+started slug: model=haiku effort=medium attempt=1 backend=tmux target=crew:slug
+started count: model=haiku effort=medium attempt=1 backend=tmux target=crew:count
+```
+
+`crew-status` then listed `conflict  count + slug  textkit`: both tickets edit the same file, so land one and rebase the other.
+
+**5. The workers finish in about a minute each.** Each wrote its tests first and committed them, implemented, then ran `crew-check`. The `slug` worker's first tests were too loose (`GUARD: WEAK`: they passed without the change). It tightened them until `GUARD: PASS` on its own, before reporting `CREW_DONE`. Cost: `$0.0097` for `slug`, `$0.0155` for `count` (API-equivalent; a plan bills differently).
+
+**6. Review, then land.** `crew-check` said `CHECKS: PASS`, `GUARD: PASS`, `RISK: low`, so the haiku `crew:reviewer` ran. Both diffs came back **FLAWED** with the same real bug: the code copied `echo "$*"` from the existing `upper` case, and `echo` reads a leading `-n` as a flag, so `textkit count -n` printed `0`, not `1`. Both passed their tests because no test used a dash-leading argument.
+
+```text
+$ crew-land --flawed count 'Shell commands that take user text: use printf "%s\n" "$*", never echo' 'test: textkit count -n -> 1'
+FLAWED (1/2 on attempt 1). next: crew-send count "<the unmet criteria>"
+lesson proposes a check: make it a lint rule or test, not more prose
+```
+
+**7. Fix loop.** `crew-send count "..."` put the unmet criterion in the worker's tab. It added the dash test first, watched it fail, fixed the code, re-ran `crew-check` and reported done again. `crew-land count --merge` then fast-forwarded it into `main`.
+
+**8. The lesson carries over.** The flaw was also in the already-landed `slug`. A new ticket (`04-slug-dash`) fixed it, and its brief already contained the lesson under "Lessons from past attempts". Reviewer verdict: DONE. Landed.
+
+**9. Land order matters.** `crew-land count --merge` right after landing `slug` was refused: `fast-forward of 'crew/count' failed (diverged?); nothing was removed`. `crew-send count "rebase on main..."` had the worker rebase and keep both cases, then it landed.
+
+**10. Docs.** `crew:docs` (haiku) listed the three commands in the README. It said which examples it could not run (its shell was denied), so we ran them and they matched.
+
+**Totals** from `crew-status`:
+
+```text
+haiku  feature  4 runs  0 not done  1492745 in / 10283 out tok  $0.03
+haiku  fix      1 runs  0 not done  272811 in / 1761 out tok    $0.01
+review: haiku  landed 3  first-pass 2/3  FLAWED reviews 1
+```
+
+Three tickets landed, one reviewer catch, about four cents. The cost lines count tokens across a worker's whole session, so a ticket that was sent back shows the cumulative total.
+
+**What the run showed that was not obvious**
+
+- Land order is yours. Run the review before `crew-land`, not after: in this run the first landing happened before its review came back, so the bug reached `main` and needed ticket 04. `/crew:land` does it in the right order; typing `crew-land` by hand does not.
+- The reviewer has no shell, so it cannot run `crew-check` itself. It trusts the cached result you ran first. Run `crew-check <worktree>` before dispatching it.
+- A new repo asks the worker two questions on first start: "trust this folder" and, if your global `CLAUDE.md` imports files, "external imports". Both wait in the worker's tab. Answer once per repo; later workers are covered. Until then `crew-status` shows `in-flight` with `$0.00`.
+- `crew:docs` and `crew:researcher` appear only after `/reload-plugins` (or a new session) in a session that started before they were added.
+- Not exercised in this run: `/crew:plan`, `--go`, `crew:researcher` and the dependency-vet step (the project has no dependencies).
+
 ## Keep it cheap
 
 - One ticket, one worker, one branch. Never two workers on one ticket.
@@ -466,7 +526,7 @@ All in the project, never in the plugin, except the one pointer file.
 | Typing `crew-init` in Claude makes it search | same: prefix it with `!` |
 | `~/.claude/crew-root` missing | start `claude` once with the plugin enabled; the SessionStart hook writes it |
 | `marketplace add` says the source does not match `extraKnownMarketplaces` | the marketplace is already registered from another source (for example a local folder); the plugin is installed, nothing to do |
-| A worker sits at "trust this folder" | first run in a new repo: answer it once in its tab; later workers are covered |
+| A worker sits at "trust this folder" (then "external imports") | first run in a new repo: answer both once in its tab; later workers are covered. `crew-status` shows `in-flight` at `$0.00` until you do |
 | `crew-send` fails | the worker is on a prompt; open its tab |
 | `slug ... already has an open task` | land or abandon it, or pick another slug |
 | `git worktree add` fails for a reused slug | an abandoned branch with commits still exists: delete `crew/<slug>` or pick another slug |
