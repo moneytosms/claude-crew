@@ -7,8 +7,8 @@
 # in a terminal you can watch (hc shows in the Herdr app). Model comes from dispatch.json:
 # haiku unless a rule says otherwise; --escalate relaunches the same worktree one rung up the ladder.
 # A new task is refused at max_parallel live workers or past pause_at_5h / pause_at_7d usage (dispatch.json),
-# because one subscription's limits are shared by every worker; also a local ticket file without Behavior, Files and
-# Tests headings (or size l without "Why not split"). --force overrides. Escalation is never refused.
+# because one subscription's limits are shared by every worker; also a ticket (local file, #N or issue URL) without
+# Behavior, Files and Tests headings (or size l without "Why not split"). --force overrides. Escalation is never refused.
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/worktree.sh"
@@ -86,14 +86,20 @@ else
       | "\(.key) window at \(.value.used_percentage | floor)%"' "$USAGE" 2>/dev/null | head -1)
     [ -z "$HOT" ] || die "usage: $HOT (pause_at in dispatch.json). Wait for the reset (crew-status), or --force"
     # the ticket bar: haiku finishes what is specified and explores (tokens) what is not
-    for f in $(printf '%s\n' "$TASK" | grep -oE '[A-Za-z0-9_./-]+\.md' | sort -u); do
-      [ -f "$ROOT/$f" ] || continue
-      H=$(grep -E '^#+ ' "$ROOT/$f"); MISS=""
+    ticket_bar() { # <name> <text>
+      local H MISS=""; H=$(grep -E '^#+ ' <<<"$2")
       grep -qiE 'behavio|acceptance' <<<"$H" || MISS="$MISS, Behavior"
       grep -qi 'files' <<<"$H" || MISS="$MISS, Files"
       grep -qi 'test' <<<"$H" || MISS="$MISS, Tests first"
-      [ "$SIZE" = l ] && ! grep -qiE '^why not split:' "$ROOT/$f" && MISS="$MISS, Why not split (size l)"
-      [ -z "$MISS" ] || die "ticket $f lacks: ${MISS#, }. Add them (template: $CREW_ROOT/templates/ticket.md), or --force"
+      [ "$SIZE" = l ] && ! grep -qiE '^why not split:' <<<"$2" && MISS="$MISS, Why not split (size l)"
+      [ -z "$MISS" ] || die "ticket $1 lacks: ${MISS#, }. Add them (template: $CREW_ROOT/templates/ticket.md), or --force"
+    }
+    for f in $(printf '%s\n' "$TASK" | grep -oE '[A-Za-z0-9_./-]+\.md' | sort -u); do
+      [ -f "$ROOT/$f" ] && ticket_bar "$f" "$(cat "$ROOT/$f")"
+    done
+    for r in $(printf '%s\n' "$TASK" | grep -oE 'https://github\.com/[^/ ]+/[^/ ]+/issues/[0-9]+|#[0-9]+' | sort -u); do
+      if BODY=$(gh issue view "$r" --json body -q .body 2>/dev/null); then ticket_bar "$r" "$BODY"
+      else echo "crew-run: could not read $r (gh); ticket bar not checked" >&2; fi
     done
   fi
   read -r R_MODEL R_EFFORT <<<"$(crew_dispatch "$SIZE" "$LABEL")"

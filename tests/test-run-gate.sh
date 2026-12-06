@@ -30,7 +30,7 @@ OUT=$("$CREW_ROOT/bin/crew-run" new "do it" --backend none --force 2>&1 || true)
 grep -qE 'usage:|already live' <<<"$OUT" && fail "--force did not skip the gate: $OUT"
 echo "ok: --force"
 
-# ticket bar: local ticket files need Behavior, Files, Tests; size l needs "Why not split"
+# ticket bar: local ticket files and GitHub issues need Behavior, Files, Tests; size l needs "Why not split"
 rm -f .claude/state/usage.json; echo '[]' >"$CREW_STATE_DIR/backlog.json"
 mkdir -p t; printf '# x\n## Acceptance criteria\n- y\n' >t/vague.md
 OUT=$("$CREW_ROOT/bin/crew-run" v "do t/vague.md" --backend none 2>&1 || true)
@@ -43,6 +43,19 @@ printf 'Why not split: one migration\n' >>t/full.md
 grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" b "do t/full.md" --size l --backend none 2>&1 || true)" && fail "size l with a reason refused"
 grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" v "do t/vague.md" --backend none --force 2>&1 || true)" && fail "--force did not skip the ticket bar"
 grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" p "plain task" --backend none 2>&1 || true)" && fail "plain task checked"
+# GitHub issues: gh stub prints $GH_BODY, or fails when it is unset
+mkdir -p "$TMP/bin"; printf '#!/bin/sh\n[ "$1 $2" = "issue view" ] && [ -n "${GH_BODY+x}" ] || exit 1\nprintf "%%s\\n" "$GH_BODY"\n' >"$TMP/bin/gh"; chmod +x "$TMP/bin/gh"
+gi() { PATH="$TMP/bin:$PATH" "$CREW_ROOT/bin/crew-run" "$@" --backend none 2>&1 || true; }
+OUT=$(GH_BODY=$(cat t/vague.md) gi i "do #12")
+grep -q 'ticket #12 lacks: Files, Tests first. Add them (template: .*templates/ticket.md)' <<<"$OUT" || fail "vague issue: $OUT"
+OUT=$(GH_BODY=$(cat t/vague.md) gi i "do https://github.com/o/r/issues/7")
+grep -q 'ticket https://github.com/o/r/issues/7 lacks: Files' <<<"$OUT" || fail "vague issue url: $OUT"
+OUT=$(GH_BODY=$(cat t/full.md) gi i "do #12")
+grep -q 'lacks' <<<"$OUT" && fail "full issue refused: $OUT"
+OUT=$(gi i "do #12")
+grep -q 'crew-run: could not read #12 (gh); ticket bar not checked' <<<"$OUT" || fail "gh failure not warned: $OUT"
+grep -q 'lacks' <<<"$OUT" && fail "gh failure refused: $OUT"
+grep -q 'lacks' <<<"$(GH_BODY=$(cat t/vague.md) gi i "do #12" --force)" && fail "--force did not skip the issue bar"
 echo "ok: ticket bar"
 
 # brief: tests first, batched (stub tmux backend)
