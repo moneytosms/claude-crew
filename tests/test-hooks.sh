@@ -90,4 +90,10 @@ guard 'git -C "/a b" push --force' && fail "git-guard missed git -C push --force
 guard 'git -C /tmp reset --hard' && fail "git-guard missed git -C reset --hard"
 guard 'git -C /tmp status' || fail "git-guard blocked git -C status"
 echo "ok: git-guard sees through git -C"
+# blast radius without timeout(1), as on stock macOS: PATH holds only the tools the hook needs
+mkdir -p "$TMP/notimeout" "$TMP/blast"; touch "$TMP/blast/a" "$TMP/blast/b"
+for c in jq git sed grep find du wc head cut tr perl cat; do ln -s "$(command -v $c)" "$TMP/notimeout/$c"; done
+OUT=$(jq -n --arg c "rm -rf $TMP/blast" '{tool_input:{command:$c}}' | PATH="$TMP/notimeout" "$BASH" "$CREW_ROOT/hooks/git-guard.sh" 2>&1 || true)
+grep -qE 'blast: +2 file' <<<"$OUT" || fail "git-guard blast radius empty without timeout: $OUT"
+echo "ok: git-guard blast radius works without timeout"
 echo "all hook checks passed"
