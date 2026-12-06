@@ -30,3 +30,10 @@ Rejected: auto-land low risk now; wait for first-pass >= 90% over 20 lands.
 Context: Pro limits are shared by every session and subagent.
 Chosen: refuse new dispatch past 85% 5h / 95% 7d usage, or at 7 live workers (first 5, raised to 7 by the user); --force overrides; escalation exempt. The usage pause is the budget; the worker cap is about how many one person can answer (user: do not cap parallelism just to be cheap).
 Rejected: a queue/scheduler (more state, little gain for a solo dev).
+
+## [2026-12-06] Opus writes tickets, haiku builds, ticket bar in crew-run
+
+- Context: user wants Opus planning, haiku doing most implementation, sonnet only when needed; running everything on sonnet burns Pro limits.
+- Chosen: `/crew:plan` (frontmatter `model: opus`, for its turn) writes tickets to a bar (Behavior, Files, Tests first; `Why not split:` for size l). `crew-run` checks local tickets against it, zero tokens, `--force` overrides. Worker brief: tests first, `crew-check` once per batch.
+- Kept: auto escalation on FAILED or second FLAWED (user: fine).
+- Rejected: a crew ticket format (ROUTE: tracker is the truth; crew adds a bar, not a format); checking GitHub issues (later).

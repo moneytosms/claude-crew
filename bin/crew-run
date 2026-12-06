@@ -7,7 +7,8 @@
 # in a terminal you can watch (hc shows in the Herdr app). Model comes from dispatch.json:
 # haiku unless a rule says otherwise; --escalate relaunches the same worktree one rung up the ladder.
 # A new task is refused at max_parallel live workers or past pause_at_5h / pause_at_7d usage (dispatch.json),
-# because one subscription's limits are shared by every worker; --force overrides. Escalation is never refused.
+# because one subscription's limits are shared by every worker; also a local ticket file without Behavior, Files and
+# Tests headings (or size l without "Why not split"). --force overrides. Escalation is never refused.
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/worktree.sh"
@@ -84,6 +85,16 @@ else
       | select((.value.used_percentage // 0) >= (if .key == "seven_day" then $b else $a end))
       | "\(.key) window at \(.value.used_percentage | floor)%"' "$USAGE" 2>/dev/null | head -1)
     [ -z "$HOT" ] || die "usage: $HOT (pause_at in dispatch.json). Wait for the reset (crew-status), or --force"
+    # the ticket bar: haiku finishes what is specified and explores (tokens) what is not
+    for f in $(printf '%s\n' "$TASK" | grep -oE '[A-Za-z0-9_./-]+\.md' | sort -u); do
+      [ -f "$ROOT/$f" ] || continue
+      H=$(grep -E '^#+ ' "$ROOT/$f"); MISS=""
+      grep -qiE 'behavio|acceptance' <<<"$H" || MISS="$MISS, Behavior"
+      grep -qi 'files' <<<"$H" || MISS="$MISS, Files"
+      grep -qi 'test' <<<"$H" || MISS="$MISS, Tests first"
+      [ "$SIZE" = l ] && ! grep -qiE '^why not split:' "$ROOT/$f" && MISS="$MISS, Why not split (size l)"
+      [ -z "$MISS" ] || die "ticket $f lacks: ${MISS#, }. Add them (template: $CREW_ROOT/templates/ticket.md), or --force"
+    done
   fi
   read -r R_MODEL R_EFFORT <<<"$(crew_dispatch "$SIZE" "$LABEL")"
   MODEL=${MODEL:-$R_MODEL}; EFFORT=${EFFORT:-$R_EFFORT}; ATTEMPT=1
@@ -126,8 +137,14 @@ else
     echo "First write the acceptance criteria (or, with none, your 3-7 step plan) to \`.crew-todo.md\` as \`- [ ] item\` lines."
     echo "Tick each one (\`- [x]\`) as soon as it is met. Keep it to that list; it is not committed."
     echo
+    echo "## How to work: tests first, tests batched"
+    echo "1. Write the tests the ticket lists (none listed: one per acceptance criterion). Run only those test files once: they must fail. Commit them (\`test: ...\`)."
+    echo "2. Implement across all the files. Do not run tests after each edit; one targeted test file at most when stuck."
+    echo "3. Commit, then run \`$CREW_ROOT/bin/crew-check\` once (lint, build, full suite, test guard). On FAIL fix everything it lists in one pass, commit, run it once more."
+    echo "4. Expect \`GUARD: PASS\` (your tests came first). \`WEAK\` or \`NONE\` on new behavior means a test is missing."
+    echo
     echo "## Done means"
-    echo "1. \`$CREW_ROOT/bin/crew-check\` prints \`CHECKS: PASS\` (it runs lint/build/test from CLAUDE.md). New behavior has a test that fails without it: \`GUARD: WEAK\` or \`GUARD: NONE\` on new behavior means write that test. Run it after committing."
+    echo "1. \`crew-check\` prints \`CHECKS: PASS\`."
     echo "2. Everything committed on \`$BRANCH\` (conventional commit messages)."
     if [ "$DELIVERY" = direct-pr ]; then
       echo "3. Pushed (\`git push -u origin $BRANCH\`) and a PR opened with \`gh pr create --fill\`."

@@ -68,7 +68,7 @@ Crew has two kinds of commands, and they run in different places.
 
 | Kind | Examples | Where you type it |
 |---|---|---|
-| **Slash commands** | `/crew:run`, `/crew:land`, `/crew:board`, `/crew:status`, `/crew:ship` | the Claude Code prompt |
+| **Slash commands** | `/crew:plan`, `/crew:run`, `/crew:land`, `/crew:board`, `/crew:status`, `/crew:ship` | the Claude Code prompt |
 | **Scripts** | `crew-init`, `crew-doctor`, `crew-status`, `crew-run`, `crew-send`, `crew-ask`, `crew-land`, `crew-board`, `crew-watch`, `crew-offload` | a shell |
 
 Typing a script name such as `crew-init` as a normal prompt does not run it: Claude reads it as a request and goes looking for what you meant. Typing it in a plain terminal gives `command not found` until you add it to your PATH. Use one of these:
@@ -124,13 +124,27 @@ Do this once per repo, from the repo's root folder.
 
 ## Shape the work into tickets
 
-Talk the idea through with Claude until it is clear, then:
+Talk the idea through with Claude until it is clear, then run `/crew:plan <spec or ask>`. It runs on opus for that one turn, has `crew:scout` write `.crew/notes.md`, slices with `/to-tickets`, brings every ticket up to the bar below, and prints the `crew-run` lines without dispatching. Opus spends a few turns so haiku can do the rest.
+
+By hand, the same pieces:
 
 - `/to-spec` turns the conversation into a spec.
 - `/to-tickets` slices the spec into tickets with acceptance criteria and `Blocked by:` lines.
 - `/triage` labels them. A ticket marked `ready-for-agent` whose blockers are done shows on the board's **Ready** column.
 
-Crew has no ticket format of its own. mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
+Crew has no ticket format of its own, only a bar a local ticket must meet before `crew-run` dispatches it (template: `templates/ticket.md`):
+
+| Heading | What it holds |
+|---|---|
+| Behavior (or Acceptance criteria) | Exact inputs -> outputs, edge cases, errors |
+| Files | Each path and what changes in it; what not to touch |
+| Tests first | Test file, case, expected result; each fails until the change exists |
+| Checks, Context | Extra commands; `file:line` of the pattern to copy |
+| `Why not split:` line | Only for `--size l`, which goes to sonnet (about 20x haiku) |
+
+A ticket without the first three headings, or `size l` without the reason, is refused with what is missing (`--force` overrides). GitHub-issue tickets are not checked.
+
+mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
 
 | Tracker | Where tickets live | Board reads |
 |---|---|---|
@@ -164,7 +178,13 @@ Models: haiku by default, `size l` to sonnet, `spec` and `architecture` labels t
 
 Limits: a new task is refused while `max_parallel` (7) workers are in flight or blocked, or once the 5h window is past `pause_at_5h` (85%) or the weekly one past `pause_at_7d` (95%). `--force` overrides; `--escalate` is never refused. See [one Pro plan](#run-on-one-pro-plan).
 
-Done means: the brief tells the worker to run `crew-check` until it prints `CHECKS: PASS`, and to add a test that fails without its change.
+How a worker works (from its brief): **tests first, tests batched.**
+
+1. Write the ticket's tests, run only those files once to see them fail, commit them.
+2. Implement across all the files without running tests after each edit.
+3. Commit, run `crew-check` once (lint, build, full suite, guard); on FAIL fix everything it lists in one pass and run it once more.
+
+Done means `crew-check` prints `CHECKS: PASS`; `GUARD: PASS` follows from the tests coming first. The result is cached per commit, so `/crew:land` and `crew-land` do not rerun the suite.
 
 Delivery: `direct-pr` (default) means the worker pushes and opens a PR; `local-only` means it only commits, and you merge it when landing.
 
@@ -278,9 +298,21 @@ A Pro plan's 5-hour and weekly limits are shared by everything on the account: c
 - **The usage pause is the real budget**, not the worker count. Haiku workers use a small share of the limit, so several fit; up to 7 run at once by default (`max_parallel` in `.crew/dispatch.json`). Raise it when you need more parallelism; the pause still stops new work before the wall.
 - **Pause before the wall.** New dispatches stop at 85% of the 5h window and 95% of the weekly one; your session is made to `/crew:checkpoint` at the same points. Escalations and landing still work.
 - **Haiku first.** Workers, `crew:verifier`, `crew-ask` and reviews of small, test-proven changes run on haiku; sonnet takes `size l` and every other review.
-- **Opus for `spec` and `architecture` labels.** Pro includes Opus; it draws on the same limits faster, so it goes where judgment matters most. Add rules in `.crew/dispatch.json` to send more labels to it.
+- **Who does what.**
+
+  | Role | Model |
+  |---|---|
+  | Plan and write tickets | opus, through `/crew:plan` (that turn only) |
+  | Orchestrate: dispatch, answer, land | sonnet, your main session |
+  | Implement `s` / `m` tickets | haiku |
+  | Implement `l` tickets (could not be split) | sonnet |
+  | Read logs, CI output, docs, big files | haiku: `crew:verifier`, `crew:scout`, `crew-ask` |
+  | Review | haiku for low-risk, test-proven changes; else sonnet |
+  | Escalate | next rung, on FAILED or a second FLAWED review, or `crew-run --escalate` by hand |
+
+- **Opus writes, haiku builds.** Pro includes Opus; it draws on the same limits faster, so it spends a few turns on tickets exact enough that haiku finishes them. A vague ticket costs more: haiku explores, fails, and escalates. `spec` and `architecture` labels also go to opus.
 - **Gates cost nothing.** `crew-check` is shell: a worker that loops on it until green spends no review tokens, and a red branch never reaches the reviewer.
-- **Your own session:** `/clear` between unrelated tasks, and leave exploration to `crew:scout` (haiku).
+- **Your own session:** `/clear` between unrelated tasks; leave exploration and big reads to `crew:scout` and `crew:verifier` (haiku); do not edit `CLAUDE.md` or a brief mid-run (it breaks the prompt cache).
 
 ## Routing and escalation
 

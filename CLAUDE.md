@@ -36,4 +36,4 @@
 - Per-project runtime state goes in `<project>/.crew/` or `<project>/.claude/state/`, never in the plugin dir.
 - Block only destructive actions, in a hook, with a reason. No deny lists, no blanket rules.
 - Anything that talks back to Claude follows `.claude/rules/agent-output-conventions.md`.
-- Active plan: `.claude/plans/2026-12-06-quality-gates.md` (previous: `2026-12-05-factory-revamp.md`).
+- Active plan: `.claude/plans/2026-12-06-ticket-factory.md` (previous: `2026-12-06-quality-gates.md`).

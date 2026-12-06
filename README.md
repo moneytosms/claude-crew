@@ -97,6 +97,7 @@ Open `/crew:board` to watch. Everything from first init to pushing the finished 
 | Part | What |
 |---|---|
 | Workers | Each ticket gets an interactive `claude` in its own worktree (`.crew/worktrees/<slug>`), in a terminal you can watch: **hc** (shows in the Herdr app) > herdr > tmux. |
+| Planning | `/crew:plan` runs on opus for one turn and writes tickets exact enough for haiku: behavior, files, tests to write first. `crew-run` refuses a local ticket missing them. Workers write tests first and run the suite once per batch. |
 | Routing | `dispatch.json`: haiku by default, `size l` to sonnet, `label spec` to opus. A per-attempt `budget_usd` stops runaway workers; no new one starts past 85% of the 5h usage window (up to 7 at once by default), so one Pro plan is enough. `crew-run --escalate` moves a failed ticket one rung up in the same worktree, with the failure in its brief. `crew-status` flags labels haiku keeps failing. |
 | Events | A worker's Stop hook reports `DONE` / `BLOCKED` / `FAILED` with token totals. A zero-token watcher catches permission prompts, crashes and stalls. Your next turn starts with the most urgent one. |
 | Gates | `crew-check`, zero tokens: lint, build and test from `CLAUDE.md`; whether the new tests fail without the change; and a risk rating (size, dependencies, CI, agent instructions, deleted or skipped tests). Workers, `/crew:ship` and landing all run it. |

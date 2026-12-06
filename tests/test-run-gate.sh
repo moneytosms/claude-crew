@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-run-gate.sh: crew-run refuses a new task at max_parallel live workers or past the usage pause, --force skips both.
+# test-run-gate.sh: crew-run refuses at max_parallel, past the usage pause, or on a ticket below the bar; --force skips them. The brief states the test-first loop.
 set -euo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -29,4 +29,28 @@ echo "ok: usage pause, stale window ignored"
 OUT=$("$CREW_ROOT/bin/crew-run" new "do it" --backend none --force 2>&1 || true)
 grep -qE 'usage:|already live' <<<"$OUT" && fail "--force did not skip the gate: $OUT"
 echo "ok: --force"
+
+# ticket bar: local ticket files need Behavior, Files, Tests; size l needs "Why not split"
+rm -f .claude/state/usage.json; echo '[]' >"$CREW_STATE_DIR/backlog.json"
+mkdir -p t; printf '# x\n## Acceptance criteria\n- y\n' >t/vague.md
+OUT=$("$CREW_ROOT/bin/crew-run" v "do t/vague.md" --backend none 2>&1 || true)
+grep -q 'ticket t/vague.md lacks: Files, Tests first. Add them (template: .*templates/ticket.md)' <<<"$OUT" || fail "vague ticket: $OUT"
+cp "$CREW_ROOT/templates/ticket.md" t/full.md
+OUT=$("$CREW_ROOT/bin/crew-run" f "do t/full.md" --backend none 2>&1 || true)
+grep -q 'lacks' <<<"$OUT" && fail "full ticket refused: $OUT"
+grep -q 'lacks: Why not split' <<<"$("$CREW_ROOT/bin/crew-run" b "do t/full.md" --size l --backend none 2>&1 || true)" || fail "size l with only the template comment"
+printf 'Why not split: one migration\n' >>t/full.md
+grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" b "do t/full.md" --size l --backend none 2>&1 || true)" && fail "size l with a reason refused"
+grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" v "do t/vague.md" --backend none --force 2>&1 || true)" && fail "--force did not skip the ticket bar"
+grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" p "plain task" --backend none 2>&1 || true)" && fail "plain task checked"
+echo "ok: ticket bar"
+
+# brief: tests first, batched (stub tmux backend)
+mkdir -p "$TMP/bin"; printf '#!/bin/sh\nexit 0\n' >"$TMP/bin/tmux"; cp "$TMP/bin/tmux" "$TMP/bin/gh"; chmod +x "$TMP/bin/"*
+PATH="$TMP/bin:$PATH" "$CREW_ROOT/bin/crew-run" br "plain task" --backend tmux --delivery local-only >/dev/null 2>&1 || fail "stub launch failed"
+B=$(cat "$CREW_STATE_DIR"/tasks/*-br/brief.md)
+for want in 'tests first, tests batched' 'they must fail. Commit them' 'Do not run tests after each edit' 'run `.*crew-check` once' 'Expect `GUARD: PASS`'; do
+  grep -q "$want" <<<"$B" || fail "brief missing '$want'"
+done
+echo "ok: brief states the test-first, batched loop"
 echo "all run-gate checks passed"
