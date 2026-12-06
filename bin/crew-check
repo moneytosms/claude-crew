@@ -5,16 +5,38 @@
 #           Tests fail on base -> PASS (they guard the change); pass on base -> WEAK; no test changes -> NONE.
 #   RISK  : high (with reasons) for big diffs, dependency, CI or agent-instruction changes, deleted or skipped tests; else low.
 # Base: merge-base with the main checkout's branch, or --base. Exit 1 only when a check fails.
+# On a clean tree the result is cached per commit and base (worker, /crew:land and crew-land check the same commit); --fresh reruns.
 set -uo pipefail
-DIR=.; BASE=""
+DIR=.; BASE=""; FRESH=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE=$2; shift 2 ;;
+    --fresh) FRESH=1; shift ;;
     -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) DIR=$1; shift ;;
   esac
 done
 cd "$DIR" 2>/dev/null && cd "$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "crew-check: $DIR is not a git checkout" >&2; exit 2; }
+
+# base
+if [ -z "$BASE" ]; then
+  MAIN_WT=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+  MAIN_BR=$(git -C "$MAIN_WT" branch --show-current 2>/dev/null)
+  [ -n "$MAIN_BR" ] && BASE=$(git merge-base HEAD "$MAIN_BR" 2>/dev/null)
+fi
+
+CACHE="$(git rev-parse --absolute-git-dir)/crew-check.cache"
+if [ -z "$FRESH" ] && [ -z "$(git status --porcelain)" ]; then
+  KEY="$(git rev-parse HEAD 2>/dev/null) ${BASE:-none}"
+  if [ "$(head -1 "$CACHE" 2>/dev/null)" = "$KEY" ]; then
+    sed 1,2d "$CACHE"; echo "(cached result for this commit and base; crew-check --fresh reruns)"
+    exit "$(sed -n 2p "$CACHE")"
+  fi
+  OUT=$("$0" . ${BASE:+--base "$BASE"} --fresh); RC=$?
+  printf '%s\n' "$OUT"
+  [ -n "$(git status --porcelain)" ] || printf '%s\n%s\n%s\n' "$KEY" "$RC" "$OUT" >"$CACHE"
+  exit $RC
+fi
 
 LOGS=$(mktemp -d "${TMPDIR:-/tmp}/crew-check.XXXXXX")
 TESTS_RE='(^|/)(tests?|spec|__tests__)/|[._-](test|spec)\.[^/]*$|(^|/)test_[^/]*$'
@@ -42,12 +64,6 @@ if [ -n "$FAILED" ]; then echo "CHECKS: FAIL:$FAILED"
 elif [ -n "$RAN" ]; then echo "CHECKS: PASS"
 else echo "CHECKS: SKIPPED (fill the Lint/Build/Test lines in CLAUDE.md ## Stack)"; fi
 
-# base
-if [ -z "$BASE" ]; then
-  MAIN_WT=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
-  MAIN_BR=$(git -C "$MAIN_WT" branch --show-current 2>/dev/null)
-  [ -n "$MAIN_BR" ] && BASE=$(git merge-base HEAD "$MAIN_BR" 2>/dev/null)
-fi
 if [ -z "$BASE" ] || ! git rev-parse -q --verify "$BASE^{commit}" >/dev/null; then
   echo "GUARD: SKIPPED (no base; pass --base <ref>)"
   echo "RISK: SKIPPED (no base)"
@@ -72,7 +88,7 @@ else
         if [ "$st" = D ]; then rm -f "$p"; else git checkout -q HEAD -- "$p"; fi
       done
     }
-    trap restore EXIT INT TERM
+    trap restore EXIT; trap 'restore; exit 130' INT TERM
     printf '%s\n' "$SRCS" | while IFS=$'\t' read -r st p; do
       if [ "$st" = A ]; then rm -f "$p"; else git checkout -q "$BASE" -- "$p"; fi
     done

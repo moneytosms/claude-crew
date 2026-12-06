@@ -37,6 +37,12 @@ grep -q '^GUARD: PASS (1 changed test' <<<"$OUT" || fail "guard pass: $OUT"
 grep -q '^RISK: low' <<<"$OUT" || fail "risk low: $OUT"
 [ "$(snap)" = "$BEFORE" ] || fail "GUARD did not restore the worktree exactly"
 echo "ok: checks pass, GUARD PASS, worktree restored exactly"
+grep -q '^(cached' <<<"$OUT" && fail "first run was cached"
+OUT2=$("$CHECK"); grep -q '^(cached result' <<<"$OUT2" || fail "second run not cached: $OUT2"
+[ "$(grep -v '^(cached' <<<"$OUT2")" = "$OUT" ] || fail "cached output differs"
+grep -q '^(cached' <<<"$("$CHECK" --fresh)" && fail "--fresh used the cache"
+[ "$(snap)" = "$BEFORE" ] || fail "cache file landed in the worktree"
+echo "ok: result cached per commit, --fresh reruns"
 
 # 2. weak: a test that passes with or without the change
 cd "$TMP/repo"; wt weak

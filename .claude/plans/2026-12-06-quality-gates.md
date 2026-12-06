@@ -58,7 +58,7 @@ A claude-crew user on **one Pro subscription** gets a factory whose quality come
 |---|---|
 | `crew-land --flawed <slug> "<lesson>" ["<check>"]`: logs the verdict, appends the lesson, prints the next command (`crew-send` on the first, `crew-run --escalate` on the second) | test: count and next command |
 | `agents/reviewer.md`: takes crew-check output, does not rerun tests, flags GUARD WEAK, adds a `Check:` line | validate |
-| `commands/land.md`: crew-check first; low risk -> reviewer on haiku, high -> sonnet; FLAWED via `crew-land --flawed` | validate |
+| `commands/land.md`: crew-check first; reviewer on haiku only for RISK low + GUARD PASS, else sonnet; FLAWED via `crew-land --flawed` | validate |
 | `crew-status` "review" section: landed, first-pass rate, FLAWED per model; lessons that propose a check | test |
 
 ### Phase 4: one Pro subscription
@@ -97,5 +97,5 @@ A claude-crew user on **one Pro subscription** gets a factory whose quality come
 
 ## Unresolved
 
-- Opus on Pro: not confirmed by an official page read verbatim. Default routing sends only `spec` / `architecture` labels to opus; Pro users can set those rules to sonnet.
+- Opus on Pro: confirmed (claude.com/pricing, model-config docs). Routing keeps opus for `spec` / `architecture` labels.
 - `claude plugin validate .` is not run in CI (needs the claude CLI); stays a local step.

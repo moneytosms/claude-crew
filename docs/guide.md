@@ -221,7 +221,7 @@ First `crew-check` runs in the worktree, for zero tokens:
 | `GUARD` | the changed non-test files are put back to the base for a moment and Test runs with the new tests. `PASS`: the tests fail without the change, so they guard it. `WEAK`: they pass anyway. `NONE`: no test changed |
 | `RISK` | `high` for more than 300 changed lines, dependency manifests, CI files, `CLAUDE.md` / `AGENTS.md` / `.claude/`, deleted tests or added skip markers; otherwise `low` |
 
-Then `crew:reviewer` reads the diff against the ticket, with that output (it does not rerun tests). Low risk is reviewed on haiku, high risk on sonnet.
+Then `crew:reviewer` reads the diff against the ticket, with that output (it does not rerun tests). Haiku reviews only a low-risk change whose new tests fail without it (`RISK: low` and `GUARD: PASS`); everything else gets sonnet.
 
 - **FLAWED:** `crew-land --flawed <slug> "<lesson>" "<check>"` logs the verdict and appends the lesson to `.crew/lessons.md`, which later briefs include, with the lint rule or test the reviewer thinks would catch it. The unmet criteria go back to the worker; a second FLAWED on the same attempt escalates it to the next model.
 - **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). Then the worktree and terminal are removed and the ticket is closed in the tracker.
@@ -277,8 +277,8 @@ A Pro plan's 5-hour and weekly limits are shared by everything on the account: c
 
 - **The usage pause is the real budget**, not the worker count. Haiku workers use a small share of the limit, so several fit; up to 7 run at once by default (`max_parallel` in `.crew/dispatch.json`). Raise it when you need more parallelism; the pause still stops new work before the wall.
 - **Pause before the wall.** New dispatches stop at 85% of the 5h window and 95% of the weekly one; your session is made to `/crew:checkpoint` at the same points. Escalations and landing still work.
-- **Haiku first.** Workers, `crew:verifier`, `crew-ask` and low-risk reviews run on haiku; sonnet takes `size l` and high-risk reviews.
-- **Opus only for `spec` and `architecture` labels.** If your plan has no Opus, or you would rather keep its share, set those two rules to `sonnet` in `.crew/dispatch.json`.
+- **Haiku first.** Workers, `crew:verifier`, `crew-ask` and reviews of small, test-proven changes run on haiku; sonnet takes `size l` and every other review.
+- **Opus for `spec` and `architecture` labels.** Pro includes Opus; it draws on the same limits faster, so it goes where judgment matters most. Add rules in `.crew/dispatch.json` to send more labels to it.
 - **Gates cost nothing.** `crew-check` is shell: a worker that loops on it until green spends no review tokens, and a red branch never reaches the reviewer.
 - **Your own session:** `/clear` between unrelated tasks, and leave exploration to `crew:scout` (haiku).
 
