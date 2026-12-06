@@ -112,7 +112,7 @@ else
     echo "Tick each one (\`- [x]\`) as soon as it is met. Keep it to that list; it is not committed."
     echo
     echo "## Done means"
-    echo "1. Tests for new behavior pass; run the project's lint/test commands from CLAUDE.md."
+    echo "1. \`$CREW_ROOT/bin/crew-check\` prints \`CHECKS: PASS\` (it runs lint/build/test from CLAUDE.md). New behavior has a test that fails without it: \`GUARD: WEAK\` or \`GUARD: NONE\` on new behavior means write that test. Run it after committing."
     echo "2. Everything committed on \`$BRANCH\` (conventional commit messages)."
     if [ "$DELIVERY" = direct-pr ]; then
       echo "3. Pushed (\`git push -u origin $BRANCH\`) and a PR opened with \`gh pr create --fill\`."

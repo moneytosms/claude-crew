@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# test-check.sh: crew-check CHECKS / GUARD / RISK on a fixture repo, and that GUARD leaves the worktree exactly as it was.
+set -euo pipefail
+CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+CHECK="$CREW_ROOT/bin/crew-check"
+cd "$TMP" && git init -q -b main repo && cd repo
+git config user.email t@t; git config user.name t
+cat >CLAUDE.md <<'M'
+## Stack
+- **Lint:** `bash -n add.sh`
+- **Build:** none
+- **Test:** `for t in tests/*.sh; do bash "$t" || exit 1; done`
+M
+mkdir tests
+printf 'add() { echo $(($1 + $2)); }\n' >add.sh
+printf 'old\n' >old.txt
+printf '. ./add.sh; [ "$(add 1 2)" = 3 ]\n' >tests/test_add.sh
+git add . && git commit -qm init
+
+# a worktree off main, like a crew worker's
+wt() { git worktree add -q "$TMP/$1" -b "crew/$1" main; cd "$TMP/$1"; }
+snap() { git status --porcelain; find . -path ./.git -prune -o -type f -print | sort | xargs cksum; }
+
+# 1. good change: new file + deleted file + new test that fails without it
+wt good
+printf 'mul() { echo $(($1 * $2)); }\n' >mul.sh; git rm -q old.txt
+printf '. ./mul.sh; [ "$(mul 2 3)" = 6 ]\n' >tests/test_mul.sh
+git add . && git commit -qm mul
+BEFORE=$(snap)
+OUT=$("$CHECK") || fail "good change exited nonzero: $OUT"
+grep -qx 'lint: PASS (bash -n add.sh)' <<<"$OUT" || fail "lint line: $OUT"
+grep -q '^build: SKIPPED' <<<"$OUT" || fail "build skip: $OUT"
+grep -qx 'CHECKS: PASS' <<<"$OUT" || fail "checks pass: $OUT"
+grep -q '^GUARD: PASS (1 changed test' <<<"$OUT" || fail "guard pass: $OUT"
+grep -q '^RISK: low' <<<"$OUT" || fail "risk low: $OUT"
+[ "$(snap)" = "$BEFORE" ] || fail "GUARD did not restore the worktree exactly"
+echo "ok: checks pass, GUARD PASS, worktree restored exactly"
+
+# 2. weak: a test that passes with or without the change
+cd "$TMP/repo"; wt weak
+printf '# faster\nadd() { echo $(($1 + $2)); }\n' >add.sh
+printf '. ./add.sh; [ "$(add 2 2)" = 4 ]\n' >tests/test_add2.sh
+git add . && git commit -qm weak
+OUT=$("$CHECK"); grep -q '^GUARD: WEAK' <<<"$OUT" || fail "guard weak: $OUT"
+echo "ok: GUARD WEAK"
+
+# 3. no tests changed; dirty tree skips GUARD
+printf 'add() { echo $(($1+$2)); }\n' >add.sh; git commit -qam src-only
+OUT=$("$CHECK" --base HEAD~1); grep -q '^GUARD: NONE (no test files' <<<"$OUT" || fail "guard none: $OUT"
+printf 'true\n' >tests/test_wip.sh
+OUT=$("$CHECK"); grep -q '^GUARD: SKIPPED (uncommitted' <<<"$OUT" || fail "guard dirty: $OUT"
+rm tests/test_wip.sh
+echo "ok: GUARD NONE, dirty tree skipped"
+
+# 4. failing test: exit 1, failing tail, next step
+cd "$TMP/repo"; wt broken
+printf 'add() { echo 0; }\n' >add.sh; git commit -qam broken
+if OUT=$("$CHECK"); then fail "failing test exited 0"; fi
+grep -qx 'CHECKS: FAIL: test' <<<"$OUT" || fail "checks fail: $OUT"
+grep -q '^GUARD: NONE' <<<"$OUT" || fail "guard on failing branch: $OUT"
+grep -q '^next: fix test' <<<"$OUT" || fail "next step: $OUT"
+echo "ok: failing test exits 1 with a next step"
+
+# 5. risk rules
+cd "$TMP/repo"; wt risky
+mkdir -p .github; echo x >.github/ci.yml; echo '{}' >package.json; echo more >>CLAUDE.md
+git rm -q tests/test_add.sh
+mkdir -p tests; printf 'it.skip("later", () => {})\n' >tests/x.test.js
+seq 1 400 >big.txt
+git add . && git commit -qm risky
+OUT=$("$CHECK" || true); R=$(grep '^RISK:' <<<"$OUT")
+for want in 'RISK: high' 'lines changed (>300)' 'dependencies: package.json' 'CI: .github/ci.yml' 'agent instructions: CLAUDE.md' 'deleted tests: tests/test_add.sh' '1 skipped-test marker'; do
+  grep -qF "$want" <<<"$R" || fail "risk missing '$want': $R"
+done
+echo "ok: RISK rules"
+
+# 6. crew-land runs crew-check: refuses a failing worktree and keeps everything; --ignore-checks gets past it
+cd "$TMP/repo"; export CREW_STATE_DIR="$PWD/.crew/state" CREW_NO_NOTIFY=1; mkdir -p "$CREW_STATE_DIR"
+printf '[{"id":"1-broken","slug":"broken","status":"review","branch":"crew/broken","worktree_path":"%s","delivery_mode":"local-only","backend":"tmux","target":"x"}]' "$TMP/broken" >"$CREW_STATE_DIR/backlog.json"
+if "$CREW_ROOT/bin/crew-land" broken --merge 2>"$TMP/err"; then fail "land should refuse failing checks"; fi
+grep -q 'refused: checks fail' "$TMP/err" || fail "wrong refusal: $(cat "$TMP/err")"
+[ "$(jq -r '.[0].status' "$CREW_STATE_DIR/backlog.json")" = review ] && [ -d "$TMP/broken" ] || fail "state changed on refusal"
+"$CREW_ROOT/bin/crew-land" broken --ignore-checks 2>"$TMP/err" && fail "should still refuse" || grep -q 'rerun with --merge' "$TMP/err" || fail "--ignore-checks: $(cat "$TMP/err")"
+echo "ok: crew-land refuses failing checks, --ignore-checks overrides"
+
+# 7. no Stack: everything skipped, exit 0
+cd "$TMP"; git init -q -b main bare-stack; cd bare-stack; git config user.email t@t; git config user.name t
+echo x >a; git add a; git commit -qm a
+OUT=$("$CHECK") || fail "no stack exited nonzero"
+grep -q '^CHECKS: SKIPPED' <<<"$OUT" || fail "skipped: $OUT"
+echo "ok: no Stack -> SKIPPED"
+echo "all check checks passed"
