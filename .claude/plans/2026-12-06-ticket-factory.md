@@ -106,9 +106,14 @@ Verify: site `npm run build && npm run verify`; full suite; CI green on ubuntu a
 
 - Command `model:` frontmatter: "Model for the turn when you run this skill" (code.claude.com/docs/en/skills); `effort:` likewise. Revert after the turn is implied by "the turn", not stated. `/crew:plan` uses `model: opus`, `effort: high`.
 - Does `/to-tickets` output already carry files and test lists? If not, `/crew:plan` adds them after slicing.
-- GitHub-issue tickets are not checked by Phase 2.
+
+## Phase 6 (done): follow-ups
+
+- Ticket bar for GitHub issues (`#N` or URL via `gh issue view`; gh failure warns, never refuses). Test: stub gh in `test-run-gate.sh`.
+- `crew-status`: lessons.md over 40 lines -> prune hint. Test: `test-lessons.sh`.
+- git-guard blast radius without `timeout(1)` (perl fallback). Test: `test-hooks.sh`.
+- `crew:researcher` (sonnet): registries for versions, Context7 for API docs (its index can lag: `ctx7 library react` showed v18), official docs, Firecrawl last. `/crew:plan` runs it when a feature picks a library.
 
 ## Later
 
-- Ticket check for GitHub issues (`gh issue view`).
-- `crew-status`: lessons.md over N lines -> suggest pruning.
+- `#N` in task text always reads as an issue ref (a stray `step #2` costs one gh call and a warning).

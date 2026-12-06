@@ -108,7 +108,7 @@ Open `/crew:board` to watch. Everything from first init to pushing the finished 
 | Guards | `git-guard` (force-push, `reset --hard`, `clean -f`, `rm -rf`, with a dry-run blast radius) and `privacy-guard` (secret files). Hooks with reasons; no deny lists. |
 | Checkpoints | Compaction at 200k keeps files, commands, open questions and next step. At 85% of the 5h or 95% of the 7d usage window you are made to `/crew:checkpoint` first. |
 | Shipping | `/crew:ship` gates with `crew-check`, commits, opens a PR. `/crew:commit` for a plain commit. |
-| Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet). |
+| Agents | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet), `crew:researcher` (sonnet: current versions and approach from registries, Context7 and official docs, before tickets are written). |
 
 ## Platforms
 

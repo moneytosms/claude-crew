@@ -35,7 +35,7 @@
 ## Crew
 
 Plugin `crew`: `/crew:plan` (opus writes tickets), `/crew:run`, `/crew:status`, `/crew:ask`, `/crew:send`, `/crew:land`, `/crew:board`, `/crew:offload`, `/crew:ship`, `/crew:commit`, `/crew:checkpoint`. Routing: `.crew/dispatch.json` (copy from the plugin's `templates/dispatch.json` to override).
-Agents: `crew:scout` and `crew:verifier` (haiku), `crew:reviewer` (sonnet).
+Agents: `crew:scout` and `crew:verifier` (haiku), `crew:reviewer` and `crew:researcher` (sonnet; current versions and APIs, never from memory).
 Logs, CI output, docs or files over ~300 lines: hand them to `crew:verifier` (commands, logs) or `crew:scout` (code, docs) and read the summary, not the raw text. Tickets via mattpocock-skills (`/to-spec`, `/to-tickets`, `/triage`).
 
 ## Folder map

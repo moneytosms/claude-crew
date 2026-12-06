@@ -37,3 +37,8 @@ Rejected: a queue/scheduler (more state, little gain for a solo dev).
 - Chosen: `/crew:plan` (frontmatter `model: opus`, for its turn) writes tickets to a bar (Behavior, Files, Tests first; `Why not split:` for size l). `crew-run` checks local tickets against it, zero tokens, `--force` overrides. Worker brief: tests first, `crew-check` once per batch.
 - Kept: auto escalation on FAILED or second FLAWED (user: fine).
 - Rejected: a crew ticket format (ROUTE: tracker is the truth; crew adds a bar, not a format); checking GitHub issues (later).
+
+## [2026-12-06] crew:researcher on sonnet, registries before Context7
+Context: user wants current versions and approaches, not stale training data. Context7 index lagged the registry (`ctx7 library react` listed v18).
+Chosen: sonnet agent with read-only Bash; registry (`npm view`, PyPI) is the truth for versions, Context7 for API docs, official docs and release notes, Firecrawl only if configured. Called by `/crew:plan` when a feature picks a library.
+Rejected: haiku (has to weigh conflicting sources); requiring Firecrawl or a Context7 key (zero-setup default must work).

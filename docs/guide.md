@@ -124,7 +124,7 @@ Do this once per repo, from the repo's root folder.
 
 ## Shape the work into tickets
 
-Talk the idea through with Claude until it is clear, then run `/crew:plan <spec or ask>`. It runs on opus for that one turn, has `crew:scout` write `.crew/notes.md`, slices with `/to-tickets`, brings every ticket up to the bar below, and prints the `crew-run` lines without dispatching. Opus spends a few turns so haiku can do the rest.
+Talk the idea through with Claude until it is clear, then run `/crew:plan <spec or ask>`. It runs on opus for that one turn, has `crew:researcher` look up current versions and APIs when the feature picks a library (registries and Context7 first, since training data is stale), has `crew:scout` write `.crew/notes.md`, slices with `/to-tickets`, brings every ticket up to the bar below, and prints the `crew-run` lines without dispatching. Opus spends a few turns so haiku can do the rest.
 
 By hand, the same pieces:
 
@@ -142,7 +142,7 @@ Crew has no ticket format of its own, only a bar a local ticket must meet before
 | Checks, Context | Extra commands; `file:line` of the pattern to copy |
 | `Why not split:` line | Only for `--size l`, which goes to sonnet (about 20x haiku) |
 
-A ticket without the first three headings, or `size l` without the reason, is refused with what is missing (`--force` overrides). GitHub-issue tickets are not checked.
+A ticket without the first three headings, or `size l` without the reason, is refused with what is missing (`--force` overrides). GitHub issues named as `#N` or by URL are checked the same way through `gh`; if `gh` cannot read one, `crew-run` warns and goes on.
 
 mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
 
@@ -307,6 +307,7 @@ A Pro plan's 5-hour and weekly limits are shared by everything on the account: c
   | Implement `s` / `m` tickets | haiku |
   | Implement `l` tickets (could not be split) | sonnet |
   | Read logs, CI output, docs, big files | haiku: `crew:verifier`, `crew:scout`, `crew-ask` |
+  | Current versions and APIs before tickets | sonnet: `crew:researcher` (`ctx7` and Firecrawl optional) |
   | Review | haiku for low-risk, test-proven changes; else sonnet |
   | Escalate | next rung, on FAILED or a second FLAWED review, or `crew-run --escalate` by hand |
 
