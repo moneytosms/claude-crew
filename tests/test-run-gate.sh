@@ -10,6 +10,7 @@ export CREW_STATE_DIR="$PWD/.crew/state" CREW_NO_NOTIFY=1; mkdir -p "$CREW_STATE
 run() { "$CREW_ROOT/bin/crew-run" new "do it" --backend none 2>&1 || true; }
 
 row() { printf '{"id":"%s","slug":"%s","status":"%s"}' "$1" "$1" "$2"; }
+echo '{"max_parallel": 2}' >.crew/dispatch.json
 echo "[$(row a in-flight),$(row b blocked),$(row c review)]" >"$CREW_STATE_DIR/backlog.json"
 grep -q '2 workers already live (max_parallel 2' <<<"$(run)" || fail "max_parallel: $(run)"
 echo "[$(row a in-flight),$(row c review)]" >"$CREW_STATE_DIR/backlog.json"

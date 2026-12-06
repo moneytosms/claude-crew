@@ -162,7 +162,7 @@ What happens per ticket:
 
 Models: haiku by default, `size l` to sonnet, `spec` and `architecture` labels to opus (see [routing](#routing-and-escalation)).
 
-Limits: a new task is refused while `max_parallel` (2) workers are in flight or blocked, or once the 5h window is past `pause_at_5h` (85%) or the weekly one past `pause_at_7d` (95%). `--force` overrides; `--escalate` is never refused. See [one Pro plan](#run-on-one-pro-plan).
+Limits: a new task is refused while `max_parallel` (5) workers are in flight or blocked, or once the 5h window is past `pause_at_5h` (85%) or the weekly one past `pause_at_7d` (95%). `--force` overrides; `--escalate` is never refused. See [one Pro plan](#run-on-one-pro-plan).
 
 Done means: the brief tells the worker to run `crew-check` until it prints `CHECKS: PASS`, and to add a test that fails without its change.
 
@@ -275,7 +275,7 @@ When the board's running, needs-you and review columns are empty:
 
 A Pro plan's 5-hour and weekly limits are shared by everything on the account: claude.ai, your session, every worker and every subagent ([costs](https://code.claude.com/docs/en/costs)). Crew's defaults fit that:
 
-- **Two workers at a time** (`max_parallel` in `.crew/dispatch.json`). More workers do not finish more on one plan; they hit the limit together.
+- **The usage pause is the real budget**, not the worker count. Haiku workers use a small share of the limit, so several fit; up to 5 run at once by default (`max_parallel` in `.crew/dispatch.json`; 5 is about how many one person can keep answering). Raise it when you need more parallelism; the pause still stops new work before the wall.
 - **Pause before the wall.** New dispatches stop at 85% of the 5h window and 95% of the weekly one; your session is made to `/crew:checkpoint` at the same points. Escalations and landing still work.
 - **Haiku first.** Workers, `crew:verifier`, `crew-ask` and low-risk reviews run on haiku; sonnet takes `size l` and high-risk reviews.
 - **Opus only for `spec` and `architecture` labels.** If your plan has no Opus, or you would rather keep its share, set those two rules to `sonnet` in `.crew/dispatch.json`.

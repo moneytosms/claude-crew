@@ -74,7 +74,7 @@ else
   [ -z "$(crew_backlog_get_by_slug "$SLUG" | jq -r 'select(.status != "landed" and .status != "abandoned") | .id')" ] \
     || die "slug '$SLUG' already has an open task; land it or pick another slug"
   if [ -z "$FORCE" ]; then
-    MAXP=$(crew_dispatch_get max_parallel 2)
+    MAXP=$(crew_dispatch_get max_parallel 5)
     LIVE=$(crew_backlog_list | jq '[.[] | select(.status == "in-flight" or .status == "blocked")] | length')
     [ "$LIVE" -lt "$MAXP" ] || die "$LIVE workers already live (max_parallel $MAXP in dispatch.json; they share one plan's limits). Land or answer one first, or --force"
     USAGE="$ROOT/.claude/state/usage.json"
