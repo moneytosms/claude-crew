@@ -57,3 +57,20 @@ else
     | column -t -s "$TAB"
   jq -rs "$MONEY"'"total: \([.[] | select(.cost_usd != null)] | group_by([.id, .attempt]) | map(.[-1].cost_usd) | add // 0 | money) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
 fi
+
+echo
+echo "== review =="
+LESSONS="$(crew_repo_root 2>/dev/null)/.crew/lessons.md"
+if [ ! -s "$LOG" ] || ! jq -e -s 'any(.[]; .event == "landed" or .verdict == "FLAWED")' "$LOG" >/dev/null; then
+  echo "(no reviews or landings yet)"
+else
+  # first pass = landed with no FLAWED review; model is the one that finished the task
+  jq -rs '[.[] | select(.event == "landed")] as $l | [.[] | select(.verdict == "FLAWED")] as $f
+    | ([$l[].model, $f[].model] | map(select(. != null and . != "")) | unique)[] as $m
+    | ($l | map(select(.model == $m))) as $lm
+    | "\($m)\tlanded \($lm | length)\tfirst-pass \($lm | map(select((.flawed // 0) == 0)) | length)/\($lm | length)\tFLAWED reviews \($f | map(select(.model == $m)) | length)"' "$LOG" | column -t -s "$TAB"
+fi
+if [ -f "$LESSONS" ]; then
+  K=$(grep -c '| check: ' "$LESSONS")
+  [ "$K" = 0 ] || echo "lessons proposing a check: $K. next: grep '| check: ' .crew/lessons.md, ticket each as a lint rule or test"
+fi

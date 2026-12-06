@@ -85,7 +85,21 @@ grep -q 'refused: checks fail' "$TMP/err" || fail "wrong refusal: $(cat "$TMP/er
 "$CREW_ROOT/bin/crew-land" broken --ignore-checks 2>"$TMP/err" && fail "should still refuse" || grep -q 'rerun with --merge' "$TMP/err" || fail "--ignore-checks: $(cat "$TMP/err")"
 echo "ok: crew-land refuses failing checks, --ignore-checks overrides"
 
-# 7. no Stack: everything skipped, exit 0
+# 7. --flawed: logs, appends the lesson, next command crew-send then escalate; crew-status counts it
+jq '.[0].model = "haiku"' "$CREW_STATE_DIR/backlog.json" >"$TMP/b" && mv "$TMP/b" "$CREW_STATE_DIR/backlog.json"
+OUT=$("$CREW_ROOT/bin/crew-land" --flawed broken "add() must add" "test: add 1 2 = 3")
+grep -q 'next: crew-send broken' <<<"$OUT" || fail "first flawed: $OUT"
+grep -qx -- '- add() must add | check: test: add 1 2 = 3' .crew/lessons.md || fail "lesson: $(cat .crew/lessons.md)"
+OUT=$("$CREW_ROOT/bin/crew-land" --flawed broken "still wrong")
+grep -q 'next: crew-run --escalate broken' <<<"$OUT" || fail "second flawed: $OUT"
+[ "$(jq -r '.[0].status' "$CREW_STATE_DIR/backlog.json")" = review ] || fail "--flawed changed status"
+printf '{"event":"landed","id":"2-x","model":"haiku","flawed":0}\n' >>"$CREW_STATE_DIR/log.jsonl"
+ST=$("$CREW_ROOT/bin/crew-status" | sed -n '/== review ==/,$p')
+grep -q 'haiku *landed 1 *first-pass 1/1 *FLAWED reviews 2' <<<"$ST" || fail "review stats: $ST"
+grep -q 'lessons proposing a check: 1' <<<"$ST" || fail "check count: $ST"
+echo "ok: --flawed and review stats"
+
+# 8. no Stack: everything skipped, exit 0
 cd "$TMP"; git init -q -b main bare-stack; cd bare-stack; git config user.email t@t; git config user.name t
 echo x >a; git add a; git commit -qm a
 OUT=$("$CHECK") || fail "no stack exited nonzero"
