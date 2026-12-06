@@ -23,6 +23,16 @@ ROWS=$(jq -r --arg all "$ALL" '.[] | select($all != "" or (.status != "landed" a
   done)
 if [ -z "$ROWS" ]; then echo "(none open; crew-status --all shows closed ones)"; else printf 'STATUS\tSLUG\tMODEL#TRY\tLIVE$\tTODO\tNOW\tBACKEND\tTARGET\tBRANCH\tUPDATED\n%s\n' "$ROWS" | column -t -s "$TAB"; fi
 
+# a worker that has made no API call minutes after it started is usually at a first-run dialog ("trust this folder", "external imports")
+STUCK=$(jq -r '.[] | select(.status == "in-flight") | [.id, .slug, (.started_at // .updated_at // "")] | @tsv' "$CREW_BACKLOG" |
+  while IFS="$TAB" read -r id sl up; do
+    cost=$(jq -r '.cost // 0' "$(crew_task_dir "$id")/live.json" 2>/dev/null || echo 0)
+    [ "${cost:-0}" = 0 ] || continue
+    age=$(python3 -c 'import sys,datetime as d; print(int((d.datetime.now(d.timezone.utc)-d.datetime.strptime(sys.argv[1],"%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=d.timezone.utc)).total_seconds()))' "$up" 2>/dev/null) || continue
+    [ "$age" -ge "${CREW_STUCK_SECS:-180}" ] && echo "$sl: no API call in $((age / 60))m; open its tab, it may be at a trust or external-imports dialog"
+  done)
+[ -z "$STUCK" ] || { echo; echo "== maybe stuck =="; printf '%s\n' "$STUCK"; }
+
 echo
 echo "== overlapping branches =="
 OV=$(crew_overlaps)
@@ -56,4 +66,23 @@ else
       + (if .m == "haiku" and .l != "-" and .n >= 3 and (.fail / .n) > $rate then "\tFLAG: start label \(.l) on sonnet in .crew/dispatch.json" else "" end)' "$LOG" \
     | column -t -s "$TAB"
   jq -rs "$MONEY"'"total: \([.[] | select(.cost_usd != null)] | group_by([.id, .attempt]) | map(.[-1].cost_usd) | add // 0 | money) API-equivalent (prices in dispatch.json; a plan bills differently)"' "$LOG"
+fi
+
+echo
+echo "== review =="
+LESSONS="$(crew_repo_root 2>/dev/null)/.crew/lessons.md"
+if [ ! -s "$LOG" ] || ! jq -e -s 'any(.[]; .event == "landed" or .verdict == "FLAWED")' "$LOG" >/dev/null; then
+  echo "(no reviews or landings yet)"
+else
+  # first pass = landed with no FLAWED review; model is the one that finished the task
+  jq -rs '[.[] | select(.event == "landed")] as $l | [.[] | select(.verdict == "FLAWED")] as $f
+    | ([$l[].model, $f[].model] | map(select(. != null and . != "")) | unique)[] as $m
+    | ($l | map(select(.model == $m))) as $lm
+    | "\($m)\tlanded \($lm | length)\tfirst-pass \($lm | map(select((.flawed // 0) == 0)) | length)/\($lm | length)\tFLAWED reviews \($f | map(select(.model == $m)) | length)"' "$LOG" | column -t -s "$TAB"
+fi
+if [ -f "$LESSONS" ]; then
+  K=$(grep -c '| check: ' "$LESSONS")
+  [ "$K" = 0 ] || echo "lessons proposing a check: $K. next: grep '| check: ' .crew/lessons.md, ticket each as a lint rule or test"
+  N=$(wc -l <"$LESSONS" | tr -d ' ')
+  [ "$N" -le 40 ] || echo "lessons.md: $N lines; briefs carry only the last 20. next: turn repeats into checks (lines with \"| check:\"), delete the rest of the stale ones."
 fi

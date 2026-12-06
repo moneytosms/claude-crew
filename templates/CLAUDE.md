@@ -28,13 +28,16 @@
 - **Minor** (typo, wrong flag): note inline, continue.
 - **Major** (wrong architecture, repeated mistake):
   1. Append to `.claude/errors.md`
-  2. If pattern → create `.claude/skills/<name>/SKILL.md`
-  3. If approach changes → append to **Learned rules** below
+  2. Seen twice → make it a check first: a lint rule, a test, or a hook that blocks it. A check runs every time; prose is read when it is remembered.
+  3. Not checkable but a repeatable procedure → create `.claude/skills/<name>/SKILL.md`
+  4. Neither → append to **Learned rules** below
 
 ## Crew
 
-Plugin `crew`: `/crew:run`, `/crew:status`, `/crew:ask`, `/crew:send`, `/crew:land`, `/crew:board`, `/crew:offload`, `/crew:ship`, `/crew:commit`, `/crew:checkpoint`. Routing: `.crew/dispatch.json` (copy from the plugin's `templates/dispatch.json` to override).
-Agents: `crew:scout` and `crew:verifier` (haiku), `crew:reviewer` (sonnet). Tickets via mattpocock-skills (`/to-spec`, `/to-tickets`, `/triage`).
+Plugin `crew`: `/crew:plan` (opus writes tickets), `/crew:run`, `/crew:status`, `/crew:ask`, `/crew:send`, `/crew:land`, `/crew:board`, `/crew:offload`, `/crew:ship`, `/crew:commit`, `/crew:checkpoint`. Routing: `.crew/dispatch.json` (copy from the plugin's `templates/dispatch.json` to override).
+Agents: `crew:scout`, `crew:verifier` and `crew:docs` (haiku), `crew:reviewer` and `crew:researcher` (sonnet; current versions and APIs, never from memory).
+Delegate or inline: hand off big reads, research, verification and review (cheaper, returns a summary); do small or on-the-critical-path work inline; never hand off the code of your own ticket. Shell: `crew-scout "<question>"` is a read-only haiku lookup.
+Logs, CI output, docs or files over ~300 lines: hand them to `crew:verifier` (commands, logs) or `crew:scout` (code, docs) and read the summary, not the raw text. Tickets via mattpocock-skills (`/to-spec`, `/to-tickets`, `/triage`).
 
 ## Folder map
 

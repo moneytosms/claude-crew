@@ -20,7 +20,7 @@
 | `.claude-plugin/` | `plugin.json` (name `crew`) + `marketplace.json` (name `claude-crew`, source `./`) |
 | `hooks/` | `hooks.json` + hook scripts (guards, statusline, session-start, usage checkpoint, pre-compact, notify, auto-format, crew-stop-check, worker-stop) + `band.tsx` (mod: crew band + toasts; contract in `types/`) |
 | `commands/` | `/crew:*` commands |
-| `agents/` | `crew:scout`, `crew:verifier` (haiku), `crew:reviewer` (sonnet) |
+| `agents/` | `crew:scout`, `crew:verifier`, `crew:docs` (haiku), `crew:reviewer`, `crew:researcher` (sonnet) |
 | `bin/` | `crew-*` CLI, on the Bash tool PATH while the plugin is enabled |
 | `lib/` | backends (`hc` > `herdr` > `tmux`), state, worktree, wake, dispatch (model routing), `board.py` (board renderer) |
 | `templates/` | what `crew-init` writes into a project; `dispatch.json` default routing |
@@ -36,4 +36,4 @@
 - Per-project runtime state goes in `<project>/.crew/` or `<project>/.claude/state/`, never in the plugin dir.
 - Block only destructive actions, in a hook, with a reason. No deny lists, no blanket rules.
 - Anything that talks back to Claude follows `.claude/rules/agent-output-conventions.md`.
-- Active plan: `.claude/plans/2026-12-05-factory-revamp.md`.
+- Active plan: `.claude/plans/2026-12-06-ticket-factory.md` (previous: `2026-12-06-quality-gates.md`).

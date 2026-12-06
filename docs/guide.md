@@ -14,8 +14,9 @@ The short version: you shape the work, crew runs it, you land it. Your main Clau
 8. [Answer events](#answer-events)
 9. [Land finished work](#land-finished-work)
 10. [Close out and push the project](#close-out-and-push-the-project)
-11. [Keep it cheap](#keep-it-cheap)
-12. Reference: [routing](#routing-and-escalation) · [offload](#offload) · [checkpoints](#checkpoints-and-usage) · [guards](#guards) · [configuration](#configuration) · [files](#files-crew-writes) · [platforms](#platforms) · [troubleshooting](#troubleshooting)
+11. [A real run, start to finish](#a-real-run-start-to-finish)
+12. [Keep it cheap](#keep-it-cheap)
+13. Reference: [routing](#routing-and-escalation) · [offload](#offload) · [checkpoints](#checkpoints-and-usage) · [guards](#guards) · [configuration](#configuration) · [files](#files-crew-writes) · [platforms](#platforms) · [troubleshooting](#troubleshooting)
 
 ## How it works
 
@@ -68,7 +69,7 @@ Crew has two kinds of commands, and they run in different places.
 
 | Kind | Examples | Where you type it |
 |---|---|---|
-| **Slash commands** | `/crew:run`, `/crew:land`, `/crew:board`, `/crew:status`, `/crew:ship` | the Claude Code prompt |
+| **Slash commands** | `/crew:plan`, `/crew:run`, `/crew:land`, `/crew:board`, `/crew:status`, `/crew:ship` | the Claude Code prompt |
 | **Scripts** | `crew-init`, `crew-doctor`, `crew-status`, `crew-run`, `crew-send`, `crew-ask`, `crew-land`, `crew-board`, `crew-watch`, `crew-offload` | a shell |
 
 Typing a script name such as `crew-init` as a normal prompt does not run it: Claude reads it as a request and goes looking for what you meant. Typing it in a plain terminal gives `command not found` until you add it to your PATH. Use one of these:
@@ -124,13 +125,27 @@ Do this once per repo, from the repo's root folder.
 
 ## Shape the work into tickets
 
-Talk the idea through with Claude until it is clear, then:
+Talk the idea through with Claude until it is clear, then run `/crew:plan <spec or ask>`. It runs on opus for that one turn, has `crew:researcher` look up current versions and APIs when the feature picks a library (registries and Context7 first, since training data is stale), has `crew:scout` write `.crew/notes.md`, slices with `/to-tickets`, brings every ticket up to the bar below, and prints the `crew-run` lines without dispatching. Opus spends a few turns so haiku can do the rest.
+
+By hand, the same pieces:
 
 - `/to-spec` turns the conversation into a spec.
 - `/to-tickets` slices the spec into tickets with acceptance criteria and `Blocked by:` lines.
 - `/triage` labels them. A ticket marked `ready-for-agent` whose blockers are done shows on the board's **Ready** column.
 
-Crew has no ticket format of its own. mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
+Crew has no ticket format of its own, only a bar a local ticket must meet before `crew-run` dispatches it (template: `templates/ticket.md`):
+
+| Heading | What it holds |
+|---|---|
+| Behavior (or Acceptance criteria) | Exact inputs -> outputs, edge cases, errors |
+| Files | Each path and what changes in it; what not to touch |
+| Tests first | Test file, case, expected result; each fails until the change exists |
+| Checks, Context | Extra commands; `file:line` of the pattern to copy |
+| `Why not split:` line | Only for `--size l`, which goes to sonnet (about 20x haiku) |
+
+A ticket without the first three headings, or `size l` without the reason, is refused with what is missing (`--force` overrides). GitHub issues named as `#N` or by URL are checked the same way through `gh`; if `gh` cannot read one, `crew-run` warns and goes on.
+
+mattpocock-skills records the tracker in `docs/agents/issue-tracker.md`:
 
 | Tracker | Where tickets live | Board reads |
 |---|---|---|
@@ -161,6 +176,16 @@ What happens per ticket:
 4. `crew-watch` starts if it is not running, and exits by itself when nothing is.
 
 Models: haiku by default, `size l` to sonnet, `spec` and `architecture` labels to opus (see [routing](#routing-and-escalation)).
+
+Limits: a new task is refused while `max_parallel` (7) workers are in flight or blocked, or once the 5h window is past `pause_at_5h` (85%) or the weekly one past `pause_at_7d` (95%). `--force` overrides; `--escalate` is never refused. See [one Pro plan](#run-on-one-pro-plan).
+
+How a worker works (from its brief): **tests first, tests batched.**
+
+1. Write the ticket's tests, run only those files once to see them fail, commit them.
+2. Implement across all the files without running tests after each edit.
+3. Commit, run `crew-check` once (lint, build, full suite, guard); on FAIL fix everything it lists in one pass and run it once more.
+
+Done means `crew-check` prints `CHECKS: PASS`; `GUARD: PASS` follows from the tests coming first. The result is cached per commit, so `/crew:land` and `crew-land` do not rerun the suite.
 
 Delivery: `direct-pr` (default) means the worker pushes and opens a PR; `local-only` means it only commits, and you merge it when landing.
 
@@ -209,16 +234,25 @@ Let the turn end. Your session is woken by the next event; it does not need to p
 /crew:land <slug>
 ```
 
-`crew:reviewer` (sonnet) reads the diff against the ticket.
+First `crew-check` runs in the worktree, for zero tokens:
 
-- **FLAWED:** the unmet criteria go back to the worker and a lesson goes to `.crew/lessons.md`, which later briefs include. A second FLAWED escalates the worker to the next model.
-- **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). Then the worktree and terminal are removed and the ticket is closed in the tracker.
+| Line | Means |
+|---|---|
+| `CHECKS` | Lint, Build, Test from `## Stack`: PASS, FAIL or SKIPPED each. FAIL goes straight back to the worker; no review is spent on a red branch |
+| `GUARD` | the changed non-test files are put back to the base for a moment and Test runs with the new tests. `PASS`: the tests fail without the change, so they guard it. `WEAK`: they pass anyway. `NONE`: no test changed |
+| `RISK` | `high` for more than 300 changed lines, dependency manifests, CI files, `CLAUDE.md` / `AGENTS.md` / `.claude/`, deleted tests or added skip markers; otherwise `low` |
+
+Then `crew:reviewer` reads the diff against the ticket, with that output (it does not rerun tests). Haiku reviews only a low-risk change whose new tests fail without it (`RISK: low` and `GUARD: PASS`); everything else gets sonnet.
+
+- **FLAWED:** `crew-land --flawed <slug> "<lesson>" "<check>"` logs the verdict and appends the lesson to `.crew/lessons.md`, which later briefs include, with the lint rule or test the reviewer thinks would catch it. The unmet criteria go back to the worker; a second FLAWED on the same attempt escalates it to the next model.
+- **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). By hand, add `--reviewed` once the reviewer said DONE, or it notes that no review was recorded. Then the worktree and terminal are removed and the ticket is closed in the tracker.
 
 `crew-land` refuses whenever work could be lost, and removes nothing when it refuses:
 
 | Case | Refused when |
 |---|---|
 | any | the worktree has uncommitted changes (ask the worker to commit) |
+| any | `crew-check` fails (`--ignore-checks` to override) |
 | `direct-pr` | `git push` fails, or no PR exists and `gh pr create --fill` fails, or the PR's checks are failing (`--ignore-ci` to override) |
 | `local-only` | `--merge` not given, or the fast-forward merge fails |
 
@@ -241,13 +275,73 @@ When the board's running, needs-you and review columns are empty:
    git push
    ```
 3. **Your own changes.** Anything you edited in your main session (docs, config, the setup commit) goes out with:
-   - `/crew:ship`: runs lint, build and test from `## Stack`, commits, pushes and opens a PR. Refuses on `main`, so branch first.
+   - `/crew:ship`: runs `crew-check` (lint, build, test, guard, risk), commits, pushes and opens a PR. Refuses on `main`, so branch first.
    - `/crew:commit`: stages, commits and pushes without the gate.
 4. **Check nothing is left.** `crew-status` should show no open tasks and no pending events. `crew-status --all` shows the closed ones with their cost; its `total` line is what the project cost in API-equivalent terms.
-5. **Tidy up.** Prune `.crew/lessons.md` to the lessons that still apply (briefs carry its last 20 lines). Close or re-slice tickets that kept coming back `BLOCKED`.
+5. **Tidy up.** Turn each `| check:` lesson into the lint rule or test it names (`crew-status` counts them), then prune `.crew/lessons.md` to the lessons that still apply (briefs carry its last 20 lines). Close or re-slice tickets that kept coming back `BLOCKED`.
 6. **Taking a break mid-project?** Run `/crew:checkpoint`. It writes `.claude/checkpoint.md`, and your next session opens with it.
 
 `.crew/` is gitignored, so nothing crew wrote while running ends up in your repo.
+
+## A real run, start to finish
+
+This is a recorded run on a throwaway project (`crew-trial`, a bash text tool called `textkit`), not a mock-up. Every line below is what crew printed. It used the current plugin: the ticket bar, the test-first brief, `crew-check`, the haiku reviewer and the lessons loop.
+
+**1. Set up.** `! crew-init`, then fill the three `## Stack` lines (`Test`, `Lint`, `Build`) in `CLAUDE.md`. `crew-check` reads them.
+
+**2. Write tickets.** Three files in `.scratch/textkit/issues/`: `01-slug`, `02-count`, and a deliberately vague `03-vague` ("make textkit better"). The first two follow `templates/ticket.md`: Behavior, Files, Tests first, Checks, Context.
+
+**3. The bar refuses the vague one**, before any token is spent:
+
+```text
+crew-run: ticket .scratch/textkit/issues/03-vague.md lacks: Files, Tests first. Add them (template: .../templates/ticket.md), or --force
+```
+
+**4. Dispatch the two real ones.** Both start on haiku, each in its own worktree and tmux window:
+
+```text
+started slug: model=haiku effort=medium attempt=1 backend=tmux target=crew:slug
+started count: model=haiku effort=medium attempt=1 backend=tmux target=crew:count
+```
+
+`crew-status` then listed `conflict  count + slug  textkit`: both tickets edit the same file, so land one and rebase the other.
+
+**5. The workers finish in about a minute each.** Each wrote its tests first and committed them, implemented, then ran `crew-check`. The `slug` worker's first tests were too loose (`GUARD: WEAK`: they passed without the change). It tightened them until `GUARD: PASS` on its own, before reporting `CREW_DONE`. Cost: `$0.0097` for `slug`, `$0.0155` for `count` (API-equivalent; a plan bills differently).
+
+**6. Review, then land.** `crew-check` said `CHECKS: PASS`, `GUARD: PASS`, `RISK: low`, so the haiku `crew:reviewer` ran. Both diffs came back **FLAWED** with the same real bug: the code copied `echo "$*"` from the existing `upper` case, and `echo` reads a leading `-n` as a flag, so `textkit count -n` printed `0`, not `1`. Both passed their tests because no test used a dash-leading argument.
+
+```text
+$ crew-land --flawed count 'Shell commands that take user text: use printf "%s\n" "$*", never echo' 'test: textkit count -n -> 1'
+FLAWED (1/2 on attempt 1). next: crew-send count "<the unmet criteria>"
+lesson proposes a check: make it a lint rule or test, not more prose
+```
+
+**7. Fix loop.** `crew-send count "..."` put the unmet criterion in the worker's tab. It added the dash test first, watched it fail, fixed the code, re-ran `crew-check` and reported done again. `crew-land count --merge` then fast-forwarded it into `main`.
+
+**8. The lesson carries over.** The flaw was also in the already-landed `slug`. A new ticket (`04-slug-dash`) fixed it, and its brief already contained the lesson under "Lessons from past attempts". Reviewer verdict: DONE. Landed.
+
+**9. Land order matters.** `crew-land count --merge` right after landing `slug` was refused: `fast-forward of 'crew/count' failed (diverged?); nothing was removed`. `crew-send count "rebase on main..."` had the worker rebase and keep both cases, then it landed.
+
+**10. Docs.** `crew:docs` (haiku) listed the three commands in the README. It said which examples it could not run (its shell was denied), so we ran them and they matched.
+
+**Totals** from `crew-status`:
+
+```text
+haiku  feature  4 runs  0 not done  1492745 in / 10283 out tok  $0.03
+haiku  fix      1 runs  0 not done  272811 in / 1761 out tok    $0.01
+review: haiku  landed 3  first-pass 2/3  FLAWED reviews 1
+```
+
+Three tickets landed, one reviewer catch, about four cents. The cost lines count tokens across a worker's whole session, so a ticket that was sent back shows the cumulative total.
+
+**What the run showed, and what changed because of it**
+
+- **Land order.** The first landing happened before its review came back, so the bug reached `main` and needed ticket 04. `/crew:land` reviews first. Fixed: `crew-land` now prints `note: no review recorded` unless you pass `--reviewed`, which `/crew:land` does after `crew:reviewer` says DONE. It warns, never refuses.
+- **Reviewer limits.** The reviewer's shell is read-only git, so it cannot run `crew-check`; `/crew:land` pastes the output in. Fixed: the agent now says "crew-check not provided" instead of guessing, and never marks a criterion that depends on it as met. By hand, run `crew-check <worktree>` first.
+- **First-run dialogs.** A new repo asks the worker "trust this folder" and then "external imports". Both wait in the worker's tab; this run sat about 10 minutes. Fixed in part: `crew-status` now prints a `== maybe stuck ==` line for a worker with no API call after 3 minutes (`CREW_STUCK_SECS` to change). Crew cannot answer the dialogs for you: they are your trust decision. Answer once per repo.
+- **`--backend none`.** It used to pass the ticket gate and then die for a good ticket. Fixed: it is now a check-only run that prints `ok: <slug> passes the gates; would run model=...` and starts nothing.
+- **Stale session.** `crew:docs` and `crew:researcher` appear only after `/reload-plugins` or a new session. Documented only; a running session cannot pick up new agents. Headless works without that: `claude -p --plugin-dir <crew> --agent crew:docs "..."`.
+- **Not exercised in this run:** `/crew:plan`, `--go`, `crew:researcher` and the dependency-vet step (the project has no dependencies).
 
 ## Keep it cheap
 
@@ -257,6 +351,64 @@ When the board's running, needs-you and review columns are empty:
 - Ask other models read-only questions with `/crew:offload` (opencode, agy, codex) instead of spending your own context.
 - Once a week, read the `total` line of `crew-status`: the API-equivalent cost per model tells you where the money goes, even on a plan.
 - Before a long break or when usage nears its limit, `/crew:checkpoint`. Crew forces one at 85% of the 5-hour or 95% of the weekly window.
+
+## Run on one Pro plan
+
+A Pro plan's 5-hour and weekly limits are shared by everything on the account: claude.ai, your session, every worker and every subagent ([costs](https://code.claude.com/docs/en/costs)). Crew's defaults fit that:
+
+- **The usage pause is the real budget**, not the worker count. Haiku workers use a small share of the limit, so several fit; up to 7 run at once by default (`max_parallel` in `.crew/dispatch.json`). Raise it when you need more parallelism; the pause still stops new work before the wall.
+- **Pause before the wall.** New dispatches stop at 85% of the 5h window and 95% of the weekly one; your session is made to `/crew:checkpoint` at the same points. Escalations and landing still work.
+- **Haiku first.** Workers, `crew:verifier`, `crew-ask` and reviews of small, test-proven changes run on haiku; sonnet takes `size l` and every other review.
+- **Who does what.**
+
+  | Role | Model |
+  |---|---|
+  | Plan and write tickets | opus, through `/crew:plan` (that turn only) |
+  | Orchestrate: dispatch, answer, land | sonnet, your main session |
+  | Implement `s` / `m` tickets | haiku |
+  | Implement `l` tickets (could not be split) | sonnet |
+  | Read logs, CI output, docs, big files | haiku: `crew:verifier`, `crew:scout`, `crew-ask` |
+  | Current versions and APIs before tickets | sonnet: `crew:researcher` (`ctx7` and Firecrawl optional) |
+  | Review | haiku for low-risk, test-proven changes; else sonnet |
+  | Escalate | next rung, on FAILED or a second FLAWED review, or `crew-run --escalate` by hand |
+
+- **Opus writes, haiku builds.** Pro includes Opus; it draws on the same limits faster, so it spends a few turns on tickets exact enough that haiku finishes them. A vague ticket costs more: haiku explores, fails, and escalates. `spec` and `architecture` labels also go to opus.
+- **Gates cost nothing.** `crew-check` is shell: a worker that loops on it until green spends no review tokens, and a red branch never reaches the reviewer.
+- **Your own session:** `/clear` between unrelated tasks; leave exploration and big reads to `crew:scout` and `crew:verifier` (haiku); do not edit `CLAUDE.md` or a brief mid-run (it breaks the prompt cache).
+
+## Delegate or do it inline
+
+Every agent in crew, the orchestrator and the workers alike, decides per piece of work whether to hand it off or do it inline. A hand-off costs a brief and a fresh context load, and returns only a summary. So:
+
+- **Delegate** when the work reads a lot but you need only the conclusion (a log, a doc, an unfamiliar area of more than 3 files, a web lookup), when it is independent of what you do next, or when a cheaper model does it as well (research, verification, review).
+- **Do it inline** when it is small (under about 50 lines of reading), when it needs the context you already hold, when you need the result for your very next edit, or when the brief would cost as much as the work.
+- **Never hand off writing the code of your own ticket.**
+
+| Work | Who does it | Inline or delegate |
+|---|---|---|
+| Write the code | **The crew worker**: one interactive `claude` per ticket in its own worktree, started by `crew-run` (haiku by default, sonnet for `size l`, opus for `spec`/`architecture`). This is the only agent that implements | Inline for a one-line fix in your own session; otherwise a worker |
+| Build, lint, test | `crew-check`: shell, no model | Always the script; no agent reads a suite |
+| Verify a failure | `crew:verifier` (haiku) | Delegate when the log is long; read it yourself when it is a few lines |
+| Research | `crew:researcher` (sonnet) for current versions and approach; `crew:scout` (haiku) or `crew-scout` for "where is X" | Delegate; inline only for a file you already have open |
+| Review | `crew:reviewer` (haiku or sonnet by risk) | Always delegate: fresh eyes judge the diff, not your story about it |
+| Plan and write tickets | `/crew:plan` on opus | Inline in that turn; delegate only its exploration to scout and researcher |
+| Keep docs true | `crew:docs` (haiku) after a batch lands and in `/crew:ship` | Delegate |
+| A question about a running worker | `crew-ask` (haiku) | Delegate |
+
+Sub-agents are Claude Code's own (`crew:scout`, `crew:verifier`, `crew:reviewer`, `crew:researcher`, `crew:docs`), spawned through the Agent tool. For a shell, including a worker or another tool such as Codex, `crew-scout "<question>" [--web] [--deep]` runs the same read-only haiku lookup headlessly and prints at most 15 lines. `crew-offload` sends a read-only question to another provider's quota.
+
+## What runs by itself
+
+| Step | Automatic how |
+|---|---|
+| Watch workers, usage, budget | `crew-watch`, started by `crew-run`; zero tokens |
+| Gate before DONE | A worker's Stop hook runs `crew-check` when it says `CREW_DONE`. On FAIL it hands the failures back to the worker once; a second failure reports FAILED so the orchestrator escalates |
+| Bring events to you | The orchestrator's Stop hook (DONE, BLOCKED, FAILED, idle) |
+| Dispatch after planning | `/crew:plan <spec> --go` runs the `crew-run` lines |
+| Escalation brief | `crew-run --escalate` adds a haiku summary of what the last attempt did |
+| Dependency check, review, docs | `/crew:land` runs them in order |
+
+You still decide: what to build, merging local-only work, and `--force`.
 
 ## Routing and escalation
 
@@ -354,7 +506,7 @@ All in the project, never in the plugin, except the one pointer file.
 | `.crew/state/wake-queue/` | pending events |
 | `.crew/worktrees/<slug>/` | worker worktrees (`.crew-task` marks them) |
 | `.crew/board.html` | the board |
-| `.crew/notes.md`, `.crew/lessons.md` | shared exploration notes, reviewer lessons |
+| `.crew/notes.md`, `.crew/lessons.md` | shared exploration notes, reviewer lessons (`\| check: ...` marks one that should become a lint rule or test) |
 | `.crew/dispatch.json` | optional routing override |
 | `.claude/state/usage.json`, `.claude/checkpoint.md` | usage numbers, checkpoint |
 
@@ -375,8 +527,9 @@ All in the project, never in the plugin, except the one pointer file.
 | Typing `crew-init` in Claude makes it search | same: prefix it with `!` |
 | `~/.claude/crew-root` missing | start `claude` once with the plugin enabled; the SessionStart hook writes it |
 | `marketplace add` says the source does not match `extraKnownMarketplaces` | the marketplace is already registered from another source (for example a local folder); the plugin is installed, nothing to do |
-| A worker sits at "trust this folder" | first run in a new repo: answer it once in its tab; later workers are covered |
+| A worker sits at "trust this folder" (then "external imports") | first run in a new repo: answer both once in its tab; later workers are covered. `crew-status` shows `in-flight` at `$0.00` until you do |
 | `crew-send` fails | the worker is on a prompt; open its tab |
+| `crew-status` prints `maybe stuck` | the worker has made no API call for 3 minutes: open its tab; it is probably at a first-run dialog |
 | `slug ... already has an open task` | land or abandon it, or pick another slug |
 | `git worktree add` fails for a reused slug | an abandoned branch with commits still exists: delete `crew/<slug>` or pick another slug |
 | `crew state lock held >5s` | no crew command running: `rmdir .crew/state/backlog.json.lock.d` |

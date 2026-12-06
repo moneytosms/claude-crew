@@ -7,11 +7,12 @@ argument-hint: <ticket ref or task> [--size s|m|l] [--label L]
 
 Turn the request into one worker per ticket. You orchestrate; workers implement.
 
-1. **Tickets first.** If the user gave a spec or a big ask, slice it with `/to-tickets` (mattpocock-skills) and dispatch the unblocked ones. One ticket = one worker. If the request is ambiguous, ask before dispatching; never spawn on a guess.
-2. **Shared notes once.** If several tickets touch unfamiliar code, run the `crew:scout` agent once and save its notes to `.crew/notes.md`; every brief points workers there so they do not re-explore.
-3. **Size each ticket** (`s` few files and obvious, `m` a vertical slice with tests, `l` cross-cutting or design-heavy) and pass `--label` (`bug`, `feature`, `spec`, ...). Routing is in `.crew/dispatch.json` (else the plugin default: haiku, `l` -> sonnet, `spec` -> opus). Do not pass `--model` unless the user asks.
-4. Run `crew-run <slug> "<ticket ref + one-line goal>" --size <s|m|l> --label <label> [--delivery local-only]` per ticket. Slug: short kebab-case. Default delivery is `direct-pr`.
-5. Report each slug, model and where to watch it (the Herdr app tab for hc). Then stop; the Stop hook brings you each worker's DONE / BLOCKED / FAILED as it happens.
+1. **Tickets first.** If the user gave a spec or a big ask, suggest `/crew:plan` (opus writes haiku-sized tickets) and dispatch the unblocked ones; orchestrating needs no more than sonnet. One ticket = one worker. If the request is ambiguous, ask before dispatching; never spawn on a guess.
+2. **Big reads go to haiku.** Logs, CI output, docs or files over ~300 lines: `crew:verifier` (commands, logs) or `crew:scout` (code, docs) reads them and you get the summary.
+3. **Shared notes once.** If several tickets touch unfamiliar code, run the `crew:scout` agent once and save its notes to `.crew/notes.md`; every brief points workers there so they do not re-explore.
+4. **Size each ticket** (`s` few files and obvious, `m` a vertical slice with tests, `l` cross-cutting or design-heavy) and pass `--label` (`bug`, `feature`, `spec`, ...). Routing is in `.crew/dispatch.json` (else the plugin default: haiku, `l` -> sonnet, `spec` -> opus). Do not pass `--model` unless the user asks.
+5. Run `crew-run <slug> "<ticket ref + one-line goal>" --size <s|m|l> --label <label> [--delivery local-only]` per ticket. Slug: short kebab-case. Default delivery is `direct-pr`.
+6. Report each slug, model and where to watch it (the Herdr app tab for hc). Then stop; the Stop hook brings you each worker's DONE / BLOCKED / FAILED as it happens.
 
 On an event:
 - **DONE**: `/crew:land <slug>`.

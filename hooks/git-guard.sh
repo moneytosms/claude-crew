@@ -29,6 +29,8 @@ DIR=${DIR/#\~/$HOME}; DIR=${DIR//\"/}; DIR=${DIR//\'/}
 REPORT=""
 say() { REPORT+="$1"$'\n'; }
 list() { head -n 8 | sed 's/^/    /'; }
+# stock macOS has no timeout(1)
+command -v timeout >/dev/null || timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 g() { timeout 3 git -C "$DIR" "$@" 2>/dev/null; }
 
 # Strip quoted string literals (commit messages, echo text, etc.) so prose

@@ -27,6 +27,21 @@ const steps = [
   { cmd: "/crew:land", what: "Reviewed, then PR or merge.", a: "#land-finished-work" },
 ];
 
+// Condensed from a real crew-trial run, in the order it happened (guide: "A real run"). Reviewer line is a summary of its verdict, not a verbatim copy.
+const trial = [
+  "crew-run: ticket 03-vague.md lacks: Files, Tests first. Add them, or --force",
+  "started slug: model=haiku effort=medium attempt=1 backend=tmux",
+  "started count: model=haiku effort=medium attempt=1 backend=tmux",
+  "conflict  count + slug  textkit",
+  "landed slug (local-only): 13eb29a",
+  "refused: fast-forward of 'crew/count' failed (diverged?); nothing was removed",
+  "crew:reviewer: FLAWED, echo \"$*\" reads a leading -n as a flag",
+  "FLAWED (1/2 on attempt 1). next: crew-send count \"<the unmet criteria>\"",
+  "landed count (local-only): 459a71a",
+  "haiku  landed 3  first-pass 2/3  FLAWED reviews 1",
+  "total: $0.04 API-equivalent",
+];
+
 // Clawd in the default pose, glyph for glyph as Claude Code's own renderer composes it.
 const clawd = [" ▐▛███▛█", "▝▜██████▀", " ▝▝   ▝▝"].join("\n");
 ---
@@ -140,6 +155,16 @@ crew:reviewer → DONE
       ))}
     </ol>
     <p class="sub">Events, escalation, offload and every setting are in <a href={guide()}>the guide</a>, in the order you will need them.</p>
+  </section>
+
+  <section class="start reveal" aria-labelledby="run-h">
+    <h2 id="run-h">A real run, not a mock-up.</h2>
+    <p class="sub">Three tickets on a throwaway project: two workers on haiku, a reviewer that caught a real bug, a lesson that rode into the next brief. Total about four cents.</p>
+    <div class="install">
+      <div class="install__bar"><span>crew-trial · condensed output</span></div>
+      <pre><code>{trial.map((l) => <span class="ln">{l}</span>)}</code></pre>
+    </div>
+    <p class="cta"><a class="btn btn--ghost" href={guide("#a-real-run-start-to-finish")}>Read the whole run</a></p>
   </section>
 
   <section class="start reveal" aria-labelledby="start-h">

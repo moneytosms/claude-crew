@@ -28,6 +28,9 @@
   "permission_mode": "auto",
   "flag_failure_rate": 0.3,
   "budget_usd": 3,
+  "max_parallel": 7,
+  "pause_at_5h": 85,
+  "pause_at_7d": 95,
   "worker_setup": "lean",
   "prices": {
     "_note": "USD per million tokens, API list prices (platform.claude.com/docs/en/about-claude/pricing, 2026-12). Estimates only; on a subscription you pay the plan, not these.",

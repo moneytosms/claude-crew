@@ -33,6 +33,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
+      # The repo-root tsconfig.json extends .claude-plugin/types/tsconfig.json, which Claude Code generates and
+      # git ignores. Astro's content sync resolves it, so CI needs a stand-in. The site never type-checks against it.
+      - run: mkdir -p ../.claude-plugin/types && echo '{}' > ../.claude-plugin/types/tsconfig.json
       - run: npm ci
       - run: npx astro check
       - run: npm run build

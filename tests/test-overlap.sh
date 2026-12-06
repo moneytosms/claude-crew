@@ -5,6 +5,8 @@ export CREW_NO_NOTIFY=1
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# stock macOS has no timeout(1)
+command -v timeout >/dev/null || timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 cd "$TMP" && git init -q -b main repo && cd repo
 git config user.email t@t; git config user.name t
 printf 'one\n' >f1; printf '1\n2\n3\n4\n5\n' >f2; git add . && git commit -qm init

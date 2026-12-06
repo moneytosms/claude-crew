@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# crew-land <slug> [--merge] [--abandon] [--ignore-ci]
+# crew-land <slug> [--merge] [--abandon] [--ignore-ci] [--ignore-checks] [--reviewed]
+# crew-land --flawed <slug> "<lesson>" ["<check that would catch it>"]
+#   Records a FLAWED review: logs it, appends the lesson to .crew/lessons.md, prints the next command
+#   (crew-send on the first FLAWED of an attempt, crew-run --escalate on the second). Changes nothing else.
 # Land a finished task, then close its terminal and remove its worktree. Refuses whenever work could be lost:
 #   direct-pr : branch must push cleanly and have an open or merged PR (creates one with --fill if missing).
 #               An open PR whose checks are failing is refused (--ignore-ci to override).
 #   local-only: needs --merge, then a fast-forward merge into the main checkout's branch must succeed.
+#   --reviewed: say crew:reviewer returned DONE (/crew:land passes it). Without it a note warns that no review was recorded; it never refuses.
+#   Before landing, crew-check runs in the worktree; CHECKS: FAIL is refused (--ignore-checks to override).
 #   --abandon : drop the task without landing. Uncommitted edits in the worktree are discarded,
 #               but the branch and its commits are always kept.
 set -uo pipefail
@@ -13,16 +18,19 @@ source "$CREW_ROOT/lib/state.sh"
 source "$CREW_ROOT/lib/overlap.sh"
 refuse() { echo "refused: $*" >&2; exit 1; }
 
-SLUG=""; MERGE=""; ABANDON=""; IGNORE_CI=""
+SLUG=""; MERGE=""; ABANDON=""; IGNORE_CI=""; IGNORE_CHECKS=""; REVIEWED=""; FLAWED=""; LESSON=""; CHECKP=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --merge) MERGE=1; shift ;;
     --abandon) ABANDON=1; shift ;;
     --ignore-ci) IGNORE_CI=1; shift ;;
-    *) SLUG=$1; shift ;;
+    --ignore-checks) IGNORE_CHECKS=1; shift ;;
+    --reviewed) REVIEWED=1; shift ;;
+    --flawed) FLAWED=1; shift ;;
+    *) if [ -z "$SLUG" ]; then SLUG=$1; elif [ -z "$LESSON" ]; then LESSON=$1; else CHECKP=$1; fi; shift ;;
   esac
 done
-[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon] [--ignore-ci]" >&2; exit 1; }
+[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon] [--ignore-ci] [--ignore-checks] [--reviewed]" >&2; exit 1; }
 
 crew_assert_main_checkout || exit 1
 ENTRY=$(crew_backlog_get_by_slug "$SLUG")
@@ -31,6 +39,19 @@ STATUS=$(jq -r .status <<<"$ENTRY")
 case "$STATUS" in landed|abandoned) refuse "task '$SLUG' is already $STATUS" ;; esac
 ID=$(jq -r .id <<<"$ENTRY"); BRANCH=$(jq -r .branch <<<"$ENTRY"); WT=$(jq -r .worktree_path <<<"$ENTRY")
 DELIVERY=$(jq -r .delivery_mode <<<"$ENTRY"); ROOT=$(crew_repo_root)
+ATTEMPT=$(jq -r '.attempt // 1' <<<"$ENTRY")
+
+if [ -n "$FLAWED" ]; then
+  [ -n "$LESSON" ] || refuse "usage: crew-land --flawed <slug> \"<lesson>\" [\"<check>\"]"
+  crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg m "$(jq -r '.model // ""' <<<"$ENTRY")" --argjson a "$ATTEMPT" \
+    --arg l "$LESSON" --arg c "$CHECKP" '{id:$id, slug:$slug, event:"review", verdict:"FLAWED", model:$m, attempt:$a, lesson:$l} + (if $c != "" then {check:$c} else {} end)')"
+  mkdir -p "$ROOT/.crew"; printf -- '- %s%s\n' "$LESSON" "${CHECKP:+ | check: $CHECKP}" >>"$ROOT/.crew/lessons.md"
+  N=$(jq -s --arg id "$ID" --argjson a "$ATTEMPT" '[.[] | select(.id == $id and .verdict == "FLAWED" and .attempt == $a)] | length' "$CREW_STATE_DIR/log.jsonl")
+  if [ "$N" -ge 2 ]; then echo "FLAWED twice on attempt $ATTEMPT. next: crew-run --escalate $SLUG \"<the unmet criteria>\""
+  else echo "FLAWED (1/2 on attempt $ATTEMPT). next: crew-send $SLUG \"<the unmet criteria>\""; fi
+  [ -z "$CHECKP" ] || echo "lesson proposes a check: make it a lint rule or test, not more prose"
+  exit 0
+fi
 
 if [ -d "$WT" ]; then
   crew_assert_isolated_worktree "$WT" || exit 1
@@ -39,6 +60,17 @@ if [ -d "$WT" ]; then
 $(git -C "$WT" status --short | awk 'NR<=10; END{if (NR>10) print "(showing 10/" NR " files; git status in the worktree lists all)"}')
 Ask the worker to commit (crew-send $SLUG ...), or --abandon to discard them."
   fi
+fi
+
+RISK=""; GUARD=""
+[ -n "$REVIEWED" ] || [ -n "$ABANDON" ] || [ -n "$FLAWED" ] || echo "note: no review recorded for $SLUG. /crew:land runs crew:reviewer first; by hand, review, then pass --reviewed" >&2
+if [ -z "$ABANDON" ] && [ -d "$WT" ]; then
+  CHECK_OUT=$("$CREW_ROOT/bin/crew-check" "$WT"); CHECK_RC=$?
+  printf '%s\n' "$CHECK_OUT" >&2
+  RISK=$(printf '%s\n' "$CHECK_OUT" | sed -n 's/^RISK: \([a-zA-Z]*\).*/\1/p')
+  GUARD=$(printf '%s\n' "$CHECK_OUT" | sed -n 's/^GUARD: \([a-zA-Z]*\).*/\1/p')
+  [ "$CHECK_RC" = 0 ] || [ -n "$IGNORE_CHECKS" ] ||
+    refuse "checks fail in '$WT' (output above). crew-send $SLUG \"crew-check fails: fix it\", or --ignore-checks; nothing was removed"
 fi
 
 OV=$(crew_overlaps "$SLUG")
@@ -87,7 +119,10 @@ crew_backlog_set_status "$ID" "$NEW"
 rm -f "$CREW_WAKE_DIR/$ID.json"
 # cost_usd is the session's running total at each outcome: take the last per attempt, not the sum
 COST=$(jq -rs --arg id "$ID" '[.[] | select(.id == $id and .cost_usd != null)] | group_by(.attempt) | map(.[-1].cost_usd) | add // 0' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
-crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" --arg ref "$REF" --argjson a "$(jq -r '.attempt // 1' <<<"$ENTRY")" \
-  --argjson c "${COST:-0}" '{id:$id, slug:$slug, event:$s, ref:$ref, attempts:$a, cost_usd_total:$c}')"
+FLAWS=$(jq -s --arg id "$ID" '[.[] | select(.id == $id and .verdict == "FLAWED")] | length' "$CREW_STATE_DIR/log.jsonl" 2>/dev/null)
+crew_log_event "$(jq -n --arg id "$ID" --arg slug "$SLUG" --arg s "$NEW" --arg ref "$REF" --argjson a "$ATTEMPT" \
+  --arg m "$(jq -r '.model // ""' <<<"$ENTRY")" --argjson f "${FLAWS:-0}" \
+  --argjson c "${COST:-0}" --arg risk "$RISK" --arg guard "$GUARD" \
+  '{id:$id, slug:$slug, event:$s, ref:$ref, attempts:$a, model:$m, flawed:$f, cost_usd_total:$c} + (if $risk != "" then {risk:$risk, guard:$guard} else {} end)')"
 [ -f "$ROOT/.crew/board.html" ] && "$CREW_ROOT/bin/crew-board" --quiet
 echo "$NEW $SLUG ($DELIVERY)${REF:+: $REF}"
