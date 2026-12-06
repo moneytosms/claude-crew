@@ -65,7 +65,7 @@ A claude-crew user on **one Pro subscription** gets a factory whose quality come
 
 | Step | Verify |
 |---|---|
-| `dispatch.json`: `max_parallel` 5, `pause_at` 85 (5h) and 95 (7d); `crew-run` refuses past either, `--force` overrides; escalation exempt | test: refusals with a fixture usage.json and backlog |
+| `dispatch.json`: `max_parallel` 7, `pause_at` 85 (5h) and 95 (7d); `crew-run` refuses past either, `--force` overrides; escalation exempt | test: refusals with a fixture usage.json and backlog |
 | Guide section "Running on one Pro plan" | read |
 
 ### Phase 5: templates, sources, docs
@@ -82,7 +82,7 @@ A claude-crew user on **one Pro subscription** gets a factory whose quality come
 - A worker's brief, `/crew:ship`, verifier and `crew-land` all run the same `crew-check`.
 - No LLM call is needed to know whether lint/build/test pass or whether a change is risky.
 - `crew-status` shows first-pass review rate per model.
-- `crew-run` will not start a sixth worker or start past 85% of the 5h window without `--force`.
+- `crew-run` will not start an eighth worker or start past 85% of the 5h window without `--force`.
 
 ## Later (not in this branch), with the evidence that would justify each
 
