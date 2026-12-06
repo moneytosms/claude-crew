@@ -1,0 +1,36 @@
+name: CI
+
+# The plugin's own back pressure: syntax, shell lint, and every test suite, on Linux and macOS
+# (macOS /bin/bash is 3.2, the version crew must keep working on).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          git config --global init.defaultBranch main
+      - name: Syntax (bash -n)
+        run: for f in hooks/*.sh bin/* lib/*.sh tests/*.sh; do /bin/bash -n "$f" || { echo "syntax: $f"; exit 1; }; done
+      - name: Shellcheck (errors only)
+        if: runner.os == 'Linux'
+        run: shellcheck -S error -s bash hooks/*.sh bin/* lib/*.sh
+      - name: Tests
+        run: |
+          fail=0
+          for t in tests/*.sh; do echo "== $t"; /bin/bash "$t" || { echo "FAIL $t"; fail=1; }; done
+          exit $fail

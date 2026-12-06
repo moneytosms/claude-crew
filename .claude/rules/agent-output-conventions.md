@@ -1,6 +1,6 @@
 # Agent Output Conventions
 
-House style for anything in this repo that talks back to Claude: hooks, agent definitions, skills, subagent reports, custom scripts. Adapted from AXI's agent-ergonomics principles (axi.md), scoped to what applies to a markdown/hooks-based setup.
+House style for anything in this repo that talks back to Claude: hooks, agent definitions, skills, subagent reports, custom scripts. Adapted from AXI's agent-ergonomics principles ([kunchenguid/axi](https://github.com/kunchenguid/axi), `axi.md`), scoped to what applies to a markdown/hooks-based setup.
 
 ## Truncation hints
 
