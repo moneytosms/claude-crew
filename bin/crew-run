@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # crew-run <slug> "<task or ticket ref>" [--size s|m|l] [--label L] [--model M] [--effort E]
-#          [--backend auto|hc|herdr|tmux] [--delivery direct-pr|local-only]
+#          [--backend auto|hc|herdr|tmux] [--delivery direct-pr|local-only] [--force]
 # crew-run --escalate <slug> ["<note for the stronger model>"]
 #
 # Starts one interactive Claude worker per ticket in its own worktree (.crew/worktrees/<slug>),
 # in a terminal you can watch (hc shows in the Herdr app). Model comes from dispatch.json:
 # haiku unless a rule says otherwise; --escalate relaunches the same worktree one rung up the ladder.
+# A new task is refused at max_parallel live workers or past pause_at_5h / pause_at_7d usage (dispatch.json),
+# because one subscription's limits are shared by every worker; --force overrides. Escalation is never refused.
 set -uo pipefail
 CREW_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$CREW_ROOT/lib/worktree.sh"
 source "$CREW_ROOT/lib/state.sh"
 source "$CREW_ROOT/lib/dispatch.sh"
 die() { echo "crew-run: $*" >&2; exit 1; }
-usage="usage: crew-run <slug> \"<task>\" [--size s|m|l] [--label L] [--model M] [--effort E] [--backend B] [--delivery direct-pr|local-only] | crew-run --escalate <slug> [\"<note>\"]"
+usage="usage: crew-run <slug> \"<task>\" [--size s|m|l] [--label L] [--model M] [--effort E] [--backend B] [--delivery direct-pr|local-only] [--force] | crew-run --escalate <slug> [\"<note>\"]"
 
-SLUG=""; TASK=""; SIZE=""; LABEL=""; MODEL=""; EFFORT=""; DELIVERY="direct-pr"; ESCALATE=""
+SLUG=""; TASK=""; SIZE=""; LABEL=""; MODEL=""; EFFORT=""; DELIVERY="direct-pr"; ESCALATE=""; FORCE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --size) SIZE=$2; shift 2 ;;
@@ -24,6 +26,7 @@ while [ $# -gt 0 ]; do
     --backend) CREW_BACKEND=$2; shift 2 ;;
     --delivery) DELIVERY=$2; shift 2 ;;
     --escalate) ESCALATE=1; shift ;;
+    --force) FORCE=1; shift ;;
     -h|--help) echo "$usage"; exit 0 ;;
     *) if [ -z "$SLUG" ]; then SLUG=$1; else TASK="${TASK:+$TASK }$1"; fi; shift ;;
   esac
@@ -70,6 +73,18 @@ else
   [ -n "$TASK" ] || die "$usage"
   [ -z "$(crew_backlog_get_by_slug "$SLUG" | jq -r 'select(.status != "landed" and .status != "abandoned") | .id')" ] \
     || die "slug '$SLUG' already has an open task; land it or pick another slug"
+  if [ -z "$FORCE" ]; then
+    MAXP=$(crew_dispatch_get max_parallel 2)
+    LIVE=$(crew_backlog_list | jq '[.[] | select(.status == "in-flight" or .status == "blocked")] | length')
+    [ "$LIVE" -lt "$MAXP" ] || die "$LIVE workers already live (max_parallel $MAXP in dispatch.json; they share one plan's limits). Land or answer one first, or --force"
+    USAGE="$ROOT/.claude/state/usage.json"
+    # a window whose resets_at has passed is stale, so it does not count
+    HOT=$([ -f "$USAGE" ] && jq -r --argjson a "$(crew_dispatch_get pause_at_5h 85)" --argjson b "$(crew_dispatch_get pause_at_7d 95)" --argjson now "$(date +%s)" '
+      to_entries[] | select((.value.resets_at | type) != "number" or .value.resets_at > $now)
+      | select((.value.used_percentage // 0) >= (if .key == "seven_day" then $b else $a end))
+      | "\(.key) window at \(.value.used_percentage | floor)%"' "$USAGE" 2>/dev/null | head -1)
+    [ -z "$HOT" ] || die "usage: $HOT (pause_at in dispatch.json). Wait for the reset (crew-status), or --force"
+  fi
   read -r R_MODEL R_EFFORT <<<"$(crew_dispatch "$SIZE" "$LABEL")"
   MODEL=${MODEL:-$R_MODEL}; EFFORT=${EFFORT:-$R_EFFORT}; ATTEMPT=1
   source "$CREW_ROOT/lib/backend.sh"
