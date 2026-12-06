@@ -18,7 +18,7 @@ cat >"$TMP/bin/codex" <<'S'
 #!/bin/sh
 case " $* " in *" --sandbox read-only "*) ;; *) echo "not read-only" >&2; exit 3 ;; esac
 # real codex waits on an open non-tty stdin; crew must pass /dev/null
-timeout 2 cat >/dev/null || { echo "stdin left open" >&2; exit 4; }
+perl -e 'alarm 2; exec @ARGV' cat >/dev/null || { echo "stdin left open" >&2; exit 4; }
 while [ $# -gt 0 ]; do [ "$1" = "-o" ] && { echo "codex says hi" >"$2"; }; shift; done
 S
 chmod +x "$TMP/bin/codex"
