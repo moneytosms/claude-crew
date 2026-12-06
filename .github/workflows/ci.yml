@@ -4,7 +4,6 @@ name: CI
 # (macOS /bin/bash is 3.2, the version crew must keep working on).
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
