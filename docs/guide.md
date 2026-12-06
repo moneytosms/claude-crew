@@ -245,7 +245,7 @@ First `crew-check` runs in the worktree, for zero tokens:
 Then `crew:reviewer` reads the diff against the ticket, with that output (it does not rerun tests). Haiku reviews only a low-risk change whose new tests fail without it (`RISK: low` and `GUARD: PASS`); everything else gets sonnet.
 
 - **FLAWED:** `crew-land --flawed <slug> "<lesson>" "<check>"` logs the verdict and appends the lesson to `.crew/lessons.md`, which later briefs include, with the lint rule or test the reviewer thinks would catch it. The unmet criteria go back to the worker; a second FLAWED on the same attempt escalates it to the next model.
-- **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). Then the worktree and terminal are removed and the ticket is closed in the tracker.
+- **DONE:** `crew-land` delivers it. `direct-pr` pushes and opens a PR; `local-only` fast-forwards your current branch after you agree (`crew-land <slug> --merge`). By hand, add `--reviewed` once the reviewer said DONE, or it notes that no review was recorded. Then the worktree and terminal are removed and the ticket is closed in the tracker.
 
 `crew-land` refuses whenever work could be lost, and removes nothing when it refuses:
 
@@ -334,13 +334,14 @@ review: haiku  landed 3  first-pass 2/3  FLAWED reviews 1
 
 Three tickets landed, one reviewer catch, about four cents. The cost lines count tokens across a worker's whole session, so a ticket that was sent back shows the cumulative total.
 
-**What the run showed that was not obvious**
+**What the run showed, and what changed because of it**
 
-- Land order is yours. Run the review before `crew-land`, not after: in this run the first landing happened before its review came back, so the bug reached `main` and needed ticket 04. `/crew:land` does it in the right order; typing `crew-land` by hand does not.
-- The reviewer has no shell, so it cannot run `crew-check` itself. It trusts the cached result you ran first. Run `crew-check <worktree>` before dispatching it.
-- A new repo asks the worker two questions on first start: "trust this folder" and, if your global `CLAUDE.md` imports files, "external imports". Both wait in the worker's tab. Answer once per repo; later workers are covered. Until then `crew-status` shows `in-flight` with `$0.00`.
-- `crew:docs` and `crew:researcher` appear only after `/reload-plugins` (or a new session) in a session that started before they were added.
-- Not exercised in this run: `/crew:plan`, `--go`, `crew:researcher` and the dependency-vet step (the project has no dependencies).
+- **Land order.** The first landing happened before its review came back, so the bug reached `main` and needed ticket 04. `/crew:land` reviews first. Fixed: `crew-land` now prints `note: no review recorded` unless you pass `--reviewed`, which `/crew:land` does after `crew:reviewer` says DONE. It warns, never refuses.
+- **Reviewer limits.** The reviewer's shell is read-only git, so it cannot run `crew-check`; `/crew:land` pastes the output in. Fixed: the agent now says "crew-check not provided" instead of guessing, and never marks a criterion that depends on it as met. By hand, run `crew-check <worktree>` first.
+- **First-run dialogs.** A new repo asks the worker "trust this folder" and then "external imports". Both wait in the worker's tab; this run sat about 10 minutes. Fixed in part: `crew-status` now prints a `== maybe stuck ==` line for a worker with no API call after 3 minutes (`CREW_STUCK_SECS` to change). Crew cannot answer the dialogs for you: they are your trust decision. Answer once per repo.
+- **`--backend none`.** It used to pass the ticket gate and then die for a good ticket. Fixed: it is now a check-only run that prints `ok: <slug> passes the gates; would run model=...` and starts nothing.
+- **Stale session.** `crew:docs` and `crew:researcher` appear only after `/reload-plugins` or a new session. Documented only; a running session cannot pick up new agents. Headless works without that: `claude -p --plugin-dir <crew> --agent crew:docs "..."`.
+- **Not exercised in this run:** `/crew:plan`, `--go`, `crew:researcher` and the dependency-vet step (the project has no dependencies).
 
 ## Keep it cheap
 
@@ -528,6 +529,7 @@ All in the project, never in the plugin, except the one pointer file.
 | `marketplace add` says the source does not match `extraKnownMarketplaces` | the marketplace is already registered from another source (for example a local folder); the plugin is installed, nothing to do |
 | A worker sits at "trust this folder" (then "external imports") | first run in a new repo: answer both once in its tab; later workers are covered. `crew-status` shows `in-flight` at `$0.00` until you do |
 | `crew-send` fails | the worker is on a prompt; open its tab |
+| `crew-status` prints `maybe stuck` | the worker has made no API call for 3 minutes: open its tab; it is probably at a first-run dialog |
 | `slug ... already has an open task` | land or abandon it, or pick another slug |
 | `git worktree add` fails for a reused slug | an abandoned branch with commits still exists: delete `crew/<slug>` or pick another slug |
 | `crew state lock held >5s` | no crew command running: `rmdir .crew/state/backlog.json.lock.d` |

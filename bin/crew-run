@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # crew-run <slug> "<task or ticket ref>" [--size s|m|l] [--label L] [--model M] [--effort E]
-#          [--backend auto|hc|herdr|tmux] [--delivery direct-pr|local-only] [--force]
+#          [--backend auto|hc|herdr|tmux|none] [--delivery direct-pr|local-only] [--force]
 # crew-run --escalate <slug> ["<note for the stronger model>"]
 #
 # Starts one interactive Claude worker per ticket in its own worktree (.crew/worktrees/<slug>),
@@ -15,7 +15,7 @@ source "$CREW_ROOT/lib/worktree.sh"
 source "$CREW_ROOT/lib/state.sh"
 source "$CREW_ROOT/lib/dispatch.sh"
 die() { echo "crew-run: $*" >&2; exit 1; }
-usage="usage: crew-run <slug> \"<task>\" [--size s|m|l] [--label L] [--model M] [--effort E] [--backend B] [--delivery direct-pr|local-only] [--force] | crew-run --escalate <slug> [\"<note>\"]"
+usage="usage: crew-run <slug> \"<task>\" [--size s|m|l] [--label L] [--model M] [--effort E] [--backend B (none: check only)] [--delivery direct-pr|local-only] [--force] | crew-run --escalate <slug> [\"<note>\"]"
 
 SLUG=""; TASK=""; SIZE=""; LABEL=""; MODEL=""; EFFORT=""; DELIVERY="direct-pr"; ESCALATE=""; FORCE=""
 while [ $# -gt 0 ]; do
@@ -118,6 +118,8 @@ else
   fi
   read -r R_MODEL R_EFFORT <<<"$(crew_dispatch "$SIZE" "$LABEL")"
   MODEL=${MODEL:-$R_MODEL}; EFFORT=${EFFORT:-$R_EFFORT}; ATTEMPT=1
+  # --backend none: check only (ticket bar and routing); nothing is created or started
+  [ "$CREW_BACKEND" != none ] || { echo "ok: $SLUG passes the gates; would run model=$MODEL effort=$EFFORT (backend none: nothing started)"; exit 0; }
   source "$CREW_ROOT/lib/backend.sh"
   "$CREW_ROOT/bin/crew-doctor" "$CREW_BACKEND" >/dev/null || die "crew-doctor: missing deps for backend '$CREW_BACKEND' (run crew-doctor)"
   ID="$(date +%s)-$SLUG"; BRANCH="crew/$SLUG"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crew-land <slug> [--merge] [--abandon] [--ignore-ci] [--ignore-checks]
+# crew-land <slug> [--merge] [--abandon] [--ignore-ci] [--ignore-checks] [--reviewed]
 # crew-land --flawed <slug> "<lesson>" ["<check that would catch it>"]
 #   Records a FLAWED review: logs it, appends the lesson to .crew/lessons.md, prints the next command
 #   (crew-send on the first FLAWED of an attempt, crew-run --escalate on the second). Changes nothing else.
@@ -7,6 +7,7 @@
 #   direct-pr : branch must push cleanly and have an open or merged PR (creates one with --fill if missing).
 #               An open PR whose checks are failing is refused (--ignore-ci to override).
 #   local-only: needs --merge, then a fast-forward merge into the main checkout's branch must succeed.
+#   --reviewed: say crew:reviewer returned DONE (/crew:land passes it). Without it a note warns that no review was recorded; it never refuses.
 #   Before landing, crew-check runs in the worktree; CHECKS: FAIL is refused (--ignore-checks to override).
 #   --abandon : drop the task without landing. Uncommitted edits in the worktree are discarded,
 #               but the branch and its commits are always kept.
@@ -17,18 +18,19 @@ source "$CREW_ROOT/lib/state.sh"
 source "$CREW_ROOT/lib/overlap.sh"
 refuse() { echo "refused: $*" >&2; exit 1; }
 
-SLUG=""; MERGE=""; ABANDON=""; IGNORE_CI=""; IGNORE_CHECKS=""; FLAWED=""; LESSON=""; CHECKP=""
+SLUG=""; MERGE=""; ABANDON=""; IGNORE_CI=""; IGNORE_CHECKS=""; REVIEWED=""; FLAWED=""; LESSON=""; CHECKP=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --merge) MERGE=1; shift ;;
     --abandon) ABANDON=1; shift ;;
     --ignore-ci) IGNORE_CI=1; shift ;;
     --ignore-checks) IGNORE_CHECKS=1; shift ;;
+    --reviewed) REVIEWED=1; shift ;;
     --flawed) FLAWED=1; shift ;;
     *) if [ -z "$SLUG" ]; then SLUG=$1; elif [ -z "$LESSON" ]; then LESSON=$1; else CHECKP=$1; fi; shift ;;
   esac
 done
-[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon] [--ignore-ci] [--ignore-checks]" >&2; exit 1; }
+[ -n "$SLUG" ] || { echo "usage: crew-land <slug> [--merge] [--abandon] [--ignore-ci] [--ignore-checks] [--reviewed]" >&2; exit 1; }
 
 crew_assert_main_checkout || exit 1
 ENTRY=$(crew_backlog_get_by_slug "$SLUG")
@@ -61,6 +63,7 @@ Ask the worker to commit (crew-send $SLUG ...), or --abandon to discard them."
 fi
 
 RISK=""; GUARD=""
+[ -n "$REVIEWED" ] || [ -n "$ABANDON" ] || [ -n "$FLAWED" ] || echo "note: no review recorded for $SLUG. /crew:land runs crew:reviewer first; by hand, review, then pass --reviewed" >&2
 if [ -z "$ABANDON" ] && [ -d "$WT" ]; then
   CHECK_OUT=$("$CREW_ROOT/bin/crew-check" "$WT"); CHECK_RC=$?
   printf '%s\n' "$CHECK_OUT" >&2

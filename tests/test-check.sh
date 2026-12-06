@@ -90,6 +90,10 @@ grep -q 'refused: checks fail' "$TMP/err" || fail "wrong refusal: $(cat "$TMP/er
 [ "$(jq -r '.[0].status' "$CREW_STATE_DIR/backlog.json")" = review ] && [ -d "$TMP/broken" ] || fail "state changed on refusal"
 "$CREW_ROOT/bin/crew-land" broken --ignore-checks 2>"$TMP/err" && fail "should still refuse" || grep -q 'rerun with --merge' "$TMP/err" || fail "--ignore-checks: $(cat "$TMP/err")"
 echo "ok: crew-land refuses failing checks, --ignore-checks overrides"
+grep -q 'note: no review recorded for broken' "$TMP/err" || fail "no review note: $(cat "$TMP/err")"
+"$CREW_ROOT/bin/crew-land" broken --ignore-checks --reviewed 2>"$TMP/err" || true
+grep -q 'no review recorded' "$TMP/err" && fail "--reviewed still warned"
+echo "ok: crew-land notes a missing review, --reviewed silences it"
 
 # 7. --flawed: logs, appends the lesson, next command crew-send then escalate; crew-status counts it
 jq '.[0].model = "haiku"' "$CREW_STATE_DIR/backlog.json" >"$TMP/b" && mv "$TMP/b" "$CREW_STATE_DIR/backlog.json"
@@ -104,6 +108,13 @@ ST=$("$CREW_ROOT/bin/crew-status" | sed -n '/== review ==/,$p')
 grep -q 'haiku *landed 1 *first-pass 1/1 *FLAWED reviews 2' <<<"$ST" || fail "review stats: $ST"
 grep -q 'lessons proposing a check: 1' <<<"$ST" || fail "check count: $ST"
 echo "ok: --flawed and review stats"
+
+# 7b. a worker with no API call minutes after it started is flagged as maybe stuck
+jq '.[0].status="in-flight" | .[0].updated_at="2020-01-01T00:00:00Z"' "$CREW_STATE_DIR/backlog.json" >"$TMP/b" && mv "$TMP/b" "$CREW_STATE_DIR/backlog.json"
+ST=$("$CREW_ROOT/bin/crew-status"); grep -q '== maybe stuck ==' <<<"$ST" && grep -q 'broken: no API call in .*trust or external-imports' <<<"$ST" || fail "stuck hint: $ST"
+jq '.[0].status="review"' "$CREW_STATE_DIR/backlog.json" >"$TMP/b" && mv "$TMP/b" "$CREW_STATE_DIR/backlog.json"
+grep -q 'maybe stuck' <<<"$("$CREW_ROOT/bin/crew-status")" && fail "stuck hint on a task in review"
+echo "ok: maybe-stuck hint"
 
 # 8. no Stack: everything skipped, exit 0
 cd "$TMP"; git init -q -b main bare-stack; cd bare-stack; git config user.email t@t; git config user.name t

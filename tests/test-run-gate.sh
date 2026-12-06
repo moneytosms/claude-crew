@@ -65,6 +65,10 @@ OUT=$(gi i "do #12")
 grep -q 'crew-run: could not read #12 (gh); ticket bar not checked' <<<"$OUT" || fail "gh failure not warned: $OUT"
 grep -q 'lacks' <<<"$OUT" && fail "gh failure refused: $OUT"
 grep -q 'lacks' <<<"$(GH_BODY=$(cat t/vague.md) gi i "do #12" --force)" && fail "--force did not skip the issue bar"
+# --backend none: a ticket that passes the bar says so and starts nothing
+OUT=$("$CREW_ROOT/bin/crew-run" n "do t/full.md" --backend none 2>&1) || fail "none with a good ticket exited nonzero: $OUT"
+grep -q 'ok: n passes the gates; would run model=.*nothing started' <<<"$OUT" || fail "none output: $OUT"
+[ ! -d .crew/worktrees/n ] || fail "backend none created a worktree"
 echo "ok: ticket bar"
 
 # brief: tests first, batched (stub tmux backend)

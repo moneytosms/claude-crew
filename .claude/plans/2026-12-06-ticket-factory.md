@@ -127,7 +127,7 @@ Verify: site `npm run build && npm run verify`; full suite; CI green on ubuntu a
 ## Phase 8 (done): real end-to-end run
 
 - Ran the whole flow on a throwaway project (`~/Projects/crew-trial`): init, tickets, bar refusal, 2 parallel haiku workers, overlap warning, reviewer FLAWED (echo -n), lesson into next brief, land refusal on diverged branch, rebase via crew-send. Written up in `docs/guide.md` ("A real run") and on the landing page.
-- Findings, not fixed: first start in a repo blocks on trust + external-imports dialogs (documented); `crew:reviewer` has no shell so cannot run `crew-check` (run it first); `--backend none` passes the gate then fails for a good ticket (tests only cover refusals); `crew:docs` and `crew:researcher` need `/reload-plugins` in an old session.
+- Findings, then fixed in the same PR (`crew-status` maybe-stuck hint, `crew-land --reviewed` note, reviewer says "crew-check not provided", `--backend none` check-only); stale-session agents stay documented only. Original findings: first start in a repo blocks on trust + external-imports dialogs (documented); `crew:reviewer` has no shell so cannot run `crew-check` (run it first); `--backend none` passes the gate then fails for a good ticket (tests only cover refusals); `crew:docs` and `crew:researcher` need `/reload-plugins` in an old session.
 
 ## Later
 
