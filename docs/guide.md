@@ -315,6 +315,40 @@ A Pro plan's 5-hour and weekly limits are shared by everything on the account: c
 - **Gates cost nothing.** `crew-check` is shell: a worker that loops on it until green spends no review tokens, and a red branch never reaches the reviewer.
 - **Your own session:** `/clear` between unrelated tasks; leave exploration and big reads to `crew:scout` and `crew:verifier` (haiku); do not edit `CLAUDE.md` or a brief mid-run (it breaks the prompt cache).
 
+## Delegate or do it inline
+
+Every agent in crew, the orchestrator and the workers alike, decides per piece of work whether to hand it off or do it inline. A hand-off costs a brief and a fresh context load, and returns only a summary. So:
+
+- **Delegate** when the work reads a lot but you need only the conclusion (a log, a doc, an unfamiliar area of more than 3 files, a web lookup), when it is independent of what you do next, or when a cheaper model does it as well (research, verification, review).
+- **Do it inline** when it is small (under about 50 lines of reading), when it needs the context you already hold, when you need the result for your very next edit, or when the brief would cost as much as the work.
+- **Never hand off writing the code of your own ticket.**
+
+| Work | Who does it | Inline or delegate |
+|---|---|---|
+| Write the code | **The crew worker**: one interactive `claude` per ticket in its own worktree, started by `crew-run` (haiku by default, sonnet for `size l`, opus for `spec`/`architecture`). This is the only agent that implements | Inline for a one-line fix in your own session; otherwise a worker |
+| Build, lint, test | `crew-check`: shell, no model | Always the script; no agent reads a suite |
+| Verify a failure | `crew:verifier` (haiku) | Delegate when the log is long; read it yourself when it is a few lines |
+| Research | `crew:researcher` (sonnet) for current versions and approach; `crew:scout` (haiku) or `crew-scout` for "where is X" | Delegate; inline only for a file you already have open |
+| Review | `crew:reviewer` (haiku or sonnet by risk) | Always delegate: fresh eyes judge the diff, not your story about it |
+| Plan and write tickets | `/crew:plan` on opus | Inline in that turn; delegate only its exploration to scout and researcher |
+| Keep docs true | `crew:docs` (haiku) after a batch lands and in `/crew:ship` | Delegate |
+| A question about a running worker | `crew-ask` (haiku) | Delegate |
+
+Sub-agents are Claude Code's own (`crew:scout`, `crew:verifier`, `crew:reviewer`, `crew:researcher`, `crew:docs`), spawned through the Agent tool. For a shell, including a worker or another tool such as Codex, `crew-scout "<question>" [--web] [--deep]` runs the same read-only haiku lookup headlessly and prints at most 15 lines. `crew-offload` sends a read-only question to another provider's quota.
+
+## What runs by itself
+
+| Step | Automatic how |
+|---|---|
+| Watch workers, usage, budget | `crew-watch`, started by `crew-run`; zero tokens |
+| Gate before DONE | A worker's Stop hook runs `crew-check` when it says `CREW_DONE`. On FAIL it hands the failures back to the worker once; a second failure reports FAILED so the orchestrator escalates |
+| Bring events to you | The orchestrator's Stop hook (DONE, BLOCKED, FAILED, idle) |
+| Dispatch after planning | `/crew:plan <spec> --go` runs the `crew-run` lines |
+| Escalation brief | `crew-run --escalate` adds a haiku summary of what the last attempt did |
+| Dependency check, review, docs | `/crew:land` runs them in order |
+
+You still decide: what to build, merging local-only work, and `--force`.
+
 ## Routing and escalation
 
 Routing lives in `dispatch.json`: the plugin's `templates/dispatch.json`, or your project's `.crew/dispatch.json` if present (copy the template to start).

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# crew-scout "<question>" [--model M] [--web] [--deep]
+# One scoped, read-only question about code, logs, docs or (--web) the web, answered by a headless one-off model,
+# so the caller (worker, orchestrator, codex) sees a short answer instead of the files it read.
+# Runs in the current git repo with Read/Glob/Grep only, no MCP, plugins or settings. Cannot edit or run commands.
+#   --model M   default haiku (or CREW_SCOUT_MODEL)
+#   --deep      sonnet, for questions that need real reasoning across files
+#   --web       also allow WebSearch and WebFetch
+#   --dry       print the command and prompt and stop (no tokens spent)
+# Spend cap: CREW_SCOUT_BUDGET dollars (default 0.25).
+set -uo pipefail
+usage='usage: crew-scout "<question>" [--model M] [--web] [--deep] [--dry]'
+
+Q=""; MODEL=${CREW_SCOUT_MODEL:-haiku}; WEB=""; DEEP=""; DRY=""; EXPLICIT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 1; }; MODEL=$2; EXPLICIT=1; shift 2 ;;
+    --web) WEB=1; shift ;;
+    --deep) DEEP=1; shift ;;
+    --dry) DRY=1; shift ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) Q="${Q:+$Q }$1"; shift ;;
+  esac
+done
+[ -n "$Q" ] || { echo "$usage" >&2; exit 1; }
+[ -z "$DEEP" ] || [ -n "$EXPLICIT" ] || MODEL=sonnet
+TOOLS="Read,Glob,Grep"; [ -z "$WEB" ] || TOOLS="$TOOLS,WebSearch,WebFetch"
+BUDGET=${CREW_SCOUT_BUDGET:-0.25}
+
+SYS="You are a read-only scout. Answer only the question asked, in at most 15 lines of plain text. Cite every claim as file:line (or a URL). If you find nothing, say so in one line: \"checked <what>, found nothing\". Never print secret values (tokens, keys, passwords): name the file and the key only. Never edit or write anything. If the answer is cut short, say what was left out and how to get it. End with a line \"next: <command or file>\" only if it is useful."
+
+cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
+CMD=(claude -p --model "$MODEL" --tools "$TOOLS" --allowedTools "$TOOLS" --permission-mode dontAsk
+  --max-budget-usd "$BUDGET" --strict-mcp-config --setting-sources "" --no-session-persistence --system-prompt "$SYS")
+if [ -n "$DRY" ]; then
+  printf '%q ' "${CMD[@]}" "$Q"; echo; echo "--- prompt"; printf '%s\n' "$Q"; exit 0
+fi
+command -v claude >/dev/null 2>&1 || { echo "crew-scout: skipped, claude is not on PATH" >&2; exit 1; }
+"${CMD[@]}" "$Q" </dev/null || { echo "crew-scout: the model call failed; crew-scout --dry \"...\" shows the command" >&2; exit 1; }

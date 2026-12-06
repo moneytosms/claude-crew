@@ -1,6 +1,6 @@
 ---
 description: Plan a feature and write haiku-sized tickets on opus, so cheap workers can build them. Writes tickets; never dispatches.
-argument-hint: <spec, issue or feature ask>
+argument-hint: <spec, issue or feature ask> [--go]
 model: opus
 effort: high
 ---
@@ -23,3 +23,4 @@ You run on opus for this turn only. Your job is to make every ticket small and e
 7. **Hand off.** Print one line per unblocked ticket and stop; do not dispatch:
    `crew-run <slug> "<ticket path>: <one-line goal>" --size <s|m|l> --label <label>`
    Then: "Switch back to sonnet (`/model sonnet`) and run these, or `/crew:run` them." `crew-run` refuses a ticket below the bar, so fix it rather than `--force`.
+   With `--go`, run those `crew-run` lines yourself instead (they are shell calls; up to `max_parallel`); the Stop hook then brings each worker's result, and each worker runs `crew-check` and fixes its own failures before it reports DONE.

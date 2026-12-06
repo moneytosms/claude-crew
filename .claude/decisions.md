@@ -42,3 +42,9 @@ Rejected: a queue/scheduler (more state, little gain for a solo dev).
 Context: user wants current versions and approaches, not stale training data. Context7 index lagged the registry (`ctx7 library react` listed v18).
 Chosen: sonnet agent with read-only Bash; registry (`npm view`, PyPI) is the truth for versions, Context7 for API docs, official docs and release notes, Firecrawl only if configured. Called by `/crew:plan` when a feature picks a library.
 Rejected: haiku (has to weigh conflicting sources); requiring Firecrawl or a Context7 key (zero-setup default must work).
+
+
+## [2026-12-06] Delegate or inline; automate the gate, not the merge
+Context: user wants any agent able to hand off scoped work, and the factory to run itself.
+Chosen: reuse Claude Code sub-agents plus new `crew-scout` for shells. Worker Stop hook runs crew-check before DONE (one retry). `/crew:plan --go`. Only the crew worker implements.
+Rejected: auto-land (review stays); a new agent per role (test writer, debugger, security: overlap with verifier, reviewer, crew-check).

@@ -114,6 +114,16 @@ Verify: site `npm run build && npm run verify`; full suite; CI green on ubuntu a
 - git-guard blast radius without `timeout(1)` (perl fallback). Test: `test-hooks.sh`.
 - `crew:researcher` (sonnet): registries for versions, Context7 for API docs (its index can lag: `ctx7 library react` showed v18), official docs, Firecrawl last. `/crew:plan` runs it when a feature picks a library.
 
+## Phase 7 (done): delegation, automation, the remaining four
+
+- Dependency vet: `/crew:land` runs `crew:researcher` on manifest diffs when RISK has `dependencies:`.
+- Escalation summary: `crew-run --escalate` appends a `crew-ask` (haiku) summary of the failed attempt.
+- `crew:docs` (haiku) in `/crew:ship` and after a batch lands.
+- Ticket `Files:` paths must exist or say `(new)`.
+- `crew-scout`: headless read-only haiku lookup for any agent, incl. workers (brief step 5).
+- Worker Stop hook runs `crew-check` before DONE; one self-fix round, then FAILED.
+- `/crew:plan --go` dispatches. Guide: "Delegate or do it inline", "What runs by itself". Main code writer: the crew worker.
+
 ## Later
 
 - `#N` in task text always reads as an issue ref (a stray `step #2` costs one gh call and a warning).

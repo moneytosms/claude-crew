@@ -3,7 +3,9 @@
 # Reads the worker's outcome line (CREW_DONE / CREW_BLOCKED: x / CREW_FAILED: x), logs it with token
 # totals to .crew/state/log.jsonl, sets the task status and drops a wake event for the orchestrator.
 # A stop without an outcome line = the worker is idle waiting on someone; reported once as "idle".
-# Never blocks the worker.
+# CREW_DONE first runs crew-check (600s cap, CREW_NO_AUTOCHECK=1 skips): CHECKS FAIL blocks the stop once with the
+# output so the worker fixes it; if stop_hook_active says that retry already happened, the outcome becomes FAILED.
+# Infrastructure trouble (crew-check missing, exit 2) never blocks the worker.
 set -uo pipefail
 MARK="${CLAUDE_PROJECT_DIR:-$PWD}/.crew-task"
 [ -f "$MARK" ] || exit 0
@@ -23,6 +25,31 @@ case "$LINE" in
     exit 0 ;;
 esac
 REASON=$(printf '%s' "$LINE" | sed -E 's/^CREW_[A-Z]+:? ?//')
+
+if [ "$OUTCOME" = DONE ] && [ -z "${CREW_NO_AUTOCHECK:-}" ]; then
+  CHECK="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/bin/crew-check"
+  if [ -x "$CHECK" ]; then
+    if command -v timeout >/dev/null 2>&1; then TO=(timeout 600); else TO=(perl -e 'alarm 600; exec @ARGV'); fi
+    CHK=$(cd "${CLAUDE_PROJECT_DIR:-$PWD}" && "${TO[@]}" "$CHECK" . 2>&1); RC=$?
+    # 124 = timeout(1), 142 = killed by SIGALRM (perl)
+    if [ "$RC" = 124 ] || [ "$RC" = 142 ]; then CHK="crew-check timed out after 600s"; FAILWHY="crew-check timed out"
+    elif [ "$RC" = 1 ]; then FAILWHY=$(sed -n 's/^CHECKS: FAIL: *//p' <<<"$CHK" | tail -1)
+    fi
+    if [ "$RC" = 1 ] || [ "$RC" = 124 ] || [ "$RC" = 142 ]; then
+      if [ "$(jq -r '.stop_hook_active // false' <<<"$INPUT")" = true ]; then
+        OUTCOME=FAILED; STATUS=failed
+        if [ "$RC" = 1 ]; then REASON="claimed CREW_DONE but crew-check still fails after one retry: $FAILWHY"; else REASON="$FAILWHY"; fi
+      else
+        N=$(printf '%s\n' "$CHK" | wc -l | tr -d ' ')
+        TRIM=$(printf '%s\n' "$CHK" | head -n 40)
+        [ "$N" -le 40 ] || TRIM="$TRIM
+(showing 40/$N lines of crew-check output; run crew-check for the rest)"
+        jq -n --arg out "$TRIM" '{decision:"block", reason:("crew-check failed. Fix everything listed below in one pass, commit, run crew-check once more, then finish with CREW_DONE.\n" + $out)}'
+        exit 0
+      fi
+    fi
+  fi
+fi
 
 # Token totals and API-equivalent cost for this session (input counts cached reads/writes too).
 PLUGIN=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}

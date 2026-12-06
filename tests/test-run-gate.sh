@@ -35,7 +35,7 @@ rm -f .claude/state/usage.json; echo '[]' >"$CREW_STATE_DIR/backlog.json"
 mkdir -p t; printf '# x\n## Acceptance criteria\n- y\n' >t/vague.md
 OUT=$("$CREW_ROOT/bin/crew-run" v "do t/vague.md" --backend none 2>&1 || true)
 grep -q 'ticket t/vague.md lacks: Files, Tests first. Add them (template: .*templates/ticket.md)' <<<"$OUT" || fail "vague ticket: $OUT"
-cp "$CREW_ROOT/templates/ticket.md" t/full.md
+sed 's#`path/to/file`#`a`#' "$CREW_ROOT/templates/ticket.md" >t/full.md
 OUT=$("$CREW_ROOT/bin/crew-run" f "do t/full.md" --backend none 2>&1 || true)
 grep -q 'lacks' <<<"$OUT" && fail "full ticket refused: $OUT"
 grep -q 'lacks: Why not split' <<<"$("$CREW_ROOT/bin/crew-run" b "do t/full.md" --size l --backend none 2>&1 || true)" || fail "size l with only the template comment"
@@ -43,6 +43,15 @@ printf 'Why not split: one migration\n' >>t/full.md
 grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" b "do t/full.md" --size l --backend none 2>&1 || true)" && fail "size l with a reason refused"
 grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" v "do t/vague.md" --backend none --force 2>&1 || true)" && fail "--force did not skip the ticket bar"
 grep -q 'lacks' <<<"$("$CREW_ROOT/bin/crew-run" p "plain task" --backend none 2>&1 || true)" && fail "plain task checked"
+# Files paths: must exist unless (new); "Do not touch" ignored
+cp "$CREW_ROOT/templates/ticket.md" t/unedited.md
+OUT=$("$CREW_ROOT/bin/crew-run" u "do t/unedited.md" --backend none 2>&1 || true)
+grep -q 'ticket t/unedited.md Files not found: path/to/file\. Fix the path' <<<"$OUT" || fail "missing path: $OUT"
+sed 's#`path/to/file`#`src/new.sh` (New)#; s#Do not touch: .*#Do not touch: `nope/x.sh`#' t/unedited.md >t/new.md
+grep -q 'not found' <<<"$("$CREW_ROOT/bin/crew-run" u "do t/new.md" --backend none 2>&1 || true)" && fail "(new) or Do not touch refused"
+sed 's#`path/to/file`#`a`, `gone/b.sh`#' t/unedited.md >t/first.md
+grep -q 'not found' <<<"$("$CREW_ROOT/bin/crew-run" u "do t/first.md" --backend none 2>&1 || true)" && fail "only the first token counts"
+grep -q 'not found' <<<"$("$CREW_ROOT/bin/crew-run" u "do t/unedited.md" --backend none --force 2>&1 || true)" && fail "--force did not skip Files check"
 # GitHub issues: gh stub prints $GH_BODY, or fails when it is unset
 mkdir -p "$TMP/bin"; printf '#!/bin/sh\n[ "$1 $2" = "issue view" ] && [ -n "${GH_BODY+x}" ] || exit 1\nprintf "%%s\\n" "$GH_BODY"\n' >"$TMP/bin/gh"; chmod +x "$TMP/bin/gh"
 gi() { PATH="$TMP/bin:$PATH" "$CREW_ROOT/bin/crew-run" "$@" --backend none 2>&1 || true; }
@@ -51,7 +60,7 @@ grep -q 'ticket #12 lacks: Files, Tests first. Add them (template: .*templates/t
 OUT=$(GH_BODY=$(cat t/vague.md) gi i "do https://github.com/o/r/issues/7")
 grep -q 'ticket https://github.com/o/r/issues/7 lacks: Files' <<<"$OUT" || fail "vague issue url: $OUT"
 OUT=$(GH_BODY=$(cat t/full.md) gi i "do #12")
-grep -q 'lacks' <<<"$OUT" && fail "full issue refused: $OUT"
+grep -q 'lacks\|not found' <<<"$OUT" && fail "full issue refused: $OUT"
 OUT=$(gi i "do #12")
 grep -q 'crew-run: could not read #12 (gh); ticket bar not checked' <<<"$OUT" || fail "gh failure not warned: $OUT"
 grep -q 'lacks' <<<"$OUT" && fail "gh failure refused: $OUT"
@@ -62,8 +71,22 @@ echo "ok: ticket bar"
 mkdir -p "$TMP/bin"; printf '#!/bin/sh\nexit 0\n' >"$TMP/bin/tmux"; cp "$TMP/bin/tmux" "$TMP/bin/gh"; chmod +x "$TMP/bin/"*
 PATH="$TMP/bin:$PATH" "$CREW_ROOT/bin/crew-run" br "plain task" --backend tmux --delivery local-only >/dev/null 2>&1 || fail "stub launch failed"
 B=$(cat "$CREW_STATE_DIR"/tasks/*-br/brief.md)
-for want in 'tests first, tests batched' 'they must fail. Commit them' 'Do not run tests after each edit' 'run `.*crew-check` once' 'Expect `GUARD: PASS`'; do
+for want in 'tests first, tests batched' 'they must fail. Commit them' 'Do not run tests after each edit' 'run `.*crew-check` once' 'Expect `GUARD: PASS`' 'Delegate or do it inline' 'crew-scout "<question>"' 'Never hand off writing the code'; do
   grep -q "$want" <<<"$B" || fail "brief missing '$want'"
 done
 echo "ok: brief states the test-first, batched loop"
+
+# escalation: haiku summary appended to the brief; failure never blocks
+git worktree add -q .crew/wt-br -b crew/br-wt 2>/dev/null || mkdir -p .crew/wt-br
+WT="$PWD/.crew/wt-br"; echo '{"id":"x","slug":"br","state_dir":"s","model":"haiku"}' >"$WT/.crew-task"
+ID=$(jq -r 'map(select(.slug=="br"))[0].id' "$CREW_STATE_DIR/backlog.json")
+printf '#!/bin/sh\necho "did A"\necho "next B"\n' >"$TMP/ask-ok"; printf '#!/bin/sh\necho partial\nexit 1\n' >"$TMP/ask-bad"; chmod +x "$TMP/ask-"*
+esc() { jq --arg w "$WT" 'map(if .slug=="br" then .status="failed"|.worktree_path=$w|.model="haiku"|.attempt=1 else . end)' "$CREW_STATE_DIR/backlog.json" >"$TMP/b.json" && mv "$TMP/b.json" "$CREW_STATE_DIR/backlog.json"
+  PATH="$TMP/bin:$PATH" CREW_ASK_BIN=$1 "$CREW_ROOT/bin/crew-run" --escalate br >/dev/null 2>&1 || fail "escalate failed ($1)"; cat "$CREW_STATE_DIR/tasks/$ID/brief.md"; }
+B=$(esc "$TMP/ask-ok")
+grep -q '### What the previous attempt did (summary by haiku)' <<<"$B" && grep -q 'next B' <<<"$B" || fail "escalation summary missing"
+B=$(esc "$TMP/ask-bad")
+grep -q 'partial' <<<"$B" && fail "failed ask output used"
+grep -c 'What the previous attempt did' <<<"$B" | grep -q '^1$' || fail "failed ask added a section"
+echo "ok: escalation summary, tolerant of failure"
 echo "all run-gate checks passed"

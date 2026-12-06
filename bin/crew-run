@@ -69,6 +69,12 @@ if [ -n "$ESCALATE" ]; then
     [ -n "$TASK" ] && echo "Note from the orchestrator: $TASK"
     echo "The branch already holds the previous attempt's commits. Check \`git log\` and the working tree, keep what is right, then finish the task."
   } >>"$BRIEF"
+  # a cheap summary of the failed attempt for the stronger model; never blocks escalation
+  if [ -z "${CREW_NO_ASK:-}" ]; then
+    command -v timeout >/dev/null || timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+    SUM=$(timeout 60 "${CREW_ASK_BIN:-$CREW_ROOT/bin/crew-ask}" "$SLUG" "In at most 12 lines: what was done, what failed or is unfinished, files touched, and what the next model should do first." 2>/dev/null) || SUM=""
+    [ -z "$SUM" ] || { echo; echo "### What the previous attempt did (summary by haiku)"; echo "$SUM"; } >>"$BRIEF"
+  fi
   jq --arg m "$MODEL" '.model = $m' "$WT/.crew-task" >"$WT/.crew-task.tmp" && mv "$WT/.crew-task.tmp" "$WT/.crew-task"
 else
   [ -n "$TASK" ] || die "$usage"
@@ -87,12 +93,20 @@ else
     [ -z "$HOT" ] || die "usage: $HOT (pause_at in dispatch.json). Wait for the reset (crew-status), or --force"
     # the ticket bar: haiku finishes what is specified and explores (tokens) what is not
     ticket_bar() { # <name> <text>
-      local H MISS=""; H=$(grep -E '^#+ ' <<<"$2")
+      local H MISS="" GONE="" l t; H=$(grep -E '^#+ ' <<<"$2")
       grep -qiE 'behavio|acceptance' <<<"$H" || MISS="$MISS, Behavior"
       grep -qi 'files' <<<"$H" || MISS="$MISS, Files"
       grep -qi 'test' <<<"$H" || MISS="$MISS, Tests first"
       [ "$SIZE" = l ] && ! grep -qiE '^why not split:' <<<"$2" && MISS="$MISS, Why not split (size l)"
       [ -z "$MISS" ] || die "ticket $1 lacks: ${MISS#, }. Add them (template: $CREW_ROOT/templates/ticket.md), or --force"
+      # Files section: the first backticked path of each "- " line must exist, unless marked (new)
+      while IFS= read -r l; do
+        case "$l" in "- Do not touch"*) continue ;; esac
+        grep -qi '(new)' <<<"$l" && continue
+        t=$(sed -n 's/^[^`]*`\([^`]*\)`.*/\1/p' <<<"$l"); t=${t%%[:,]}
+        case "$t" in */*|*.*) [ -e "$ROOT/$t" ] || GONE="$GONE, $t" ;; esac
+      done < <(awk '/^#+ /{on=(tolower($0) ~ /files/); next} on && /^- /' <<<"$2")
+      [ -z "$GONE" ] || die "ticket $1 Files not found: ${GONE#, }. Fix the path, or mark the line \"(new)\" if the file is to be created, or --force"
     }
     for f in $(printf '%s\n' "$TASK" | grep -oE '[A-Za-z0-9_./-]+\.md' | sort -u); do
       [ -f "$ROOT/$f" ] && ticket_bar "$f" "$(cat "$ROOT/$f")"
@@ -148,6 +162,7 @@ else
     echo "2. Implement across all the files. Do not run tests after each edit; one targeted test file at most when stuck."
     echo "3. Commit, then run \`$CREW_ROOT/bin/crew-check\` once (lint, build, full suite, test guard). On FAIL fix everything it lists in one pass, commit, run it once more."
     echo "4. Expect \`GUARD: PASS\` (your tests came first). \`WEAK\` or \`NONE\` on new behavior means a test is missing."
+    echo "5. Delegate or do it inline: read big things (a log, doc or file over ~300 lines, or an unfamiliar area of more than 3 files) through a cheap reader and keep only its answer: \`$CREW_ROOT/bin/crew-scout \"<question>\"\` (headless haiku, read-only). Inline is cheaper for anything small or on your critical path. Never hand off writing the code of this ticket."
     echo
     echo "## Done means"
     echo "1. \`crew-check\` prints \`CHECKS: PASS\`."
