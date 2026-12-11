@@ -77,6 +77,21 @@ claude plugin marketplace add moneytosms/claude-crew
 claude plugin install crew@claude-crew
 ```
 
+Inside a running session the same thing is `/plugin marketplace add moneytosms/claude-crew`, then `/plugin install crew@claude-crew`, then `/reload-plugins`. Check it with `claude plugin list`: `crew@claude-crew` should show `✔ enabled`.
+
+To keep it in a synced `~/.claude/settings.json` instead (dotfiles, several machines), declare the GitHub source and let it update itself:
+
+```json
+"extraKnownMarketplaces": {
+  "claude-crew": { "source": { "source": "github", "repo": "moneytosms/claude-crew" }, "autoUpdate": true }
+},
+"enabledPlugins": { "crew@claude-crew": true }
+```
+
+Use the GitHub source, not a local checkout. A `"source": "directory"` entry breaks silently when the folder moves or is missing on another machine, and crew's guards stop running with it. Hacking on crew itself is the one exception: `claude plugin marketplace add ~/path/to/claude-crew`, and switch back when you are done.
+
+Update with `claude plugin update crew@claude-crew`. Remove with `claude plugin uninstall crew@claude-crew`, then `claude plugin marketplace remove claude-crew`.
+
 **3. Each project.** From the project's root, run `crew-init`. It is a script, not a slash command: inside Claude Code type `! crew-init`; in your own terminal add crew to your PATH once (below) and type `crew-init`. It merges crew's settings, gitignores `.crew/`, adds a `CLAUDE.md` if missing and offers to install [mattpocock-skills](https://github.com/mattpocock/skills). Restart, then run `/setup-matt-pocock-skills` once to pick local or GitHub tickets. `crew-doctor` checks everything.
 
 ```sh
